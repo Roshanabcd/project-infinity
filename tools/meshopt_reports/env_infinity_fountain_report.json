@@ -1,0 +1,449 @@
+{
+  "tool": "gltfpack 1.3",
+  "repository": "https://github.com/zeux/meshoptimizer",
+  "license": "MIT",
+  "flags": [
+    "-noq",
+    "-km",
+    "-kn",
+    "-ke",
+    "-kv"
+  ],
+  "geometryPreservedExact": true,
+  "materialsPreservedExact": true,
+  "texturesPreservedSha256Exact": true,
+  "original": {
+    "path": "tools/source_models/env_infinity_fountain_unoptimized.glb",
+    "fileBytes": 210660,
+    "fileSha256": "e125ed58df7533c9620e353217db8269265af89eb38ef9d225ff32b20d8babc2",
+    "generator": "Project Infinity Environment GLB Generator (Phase 3.3.4-O1)",
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "totalVertices": 3518,
+    "totalTriangles": 5900,
+    "boundsMin": [
+      -4.15,
+      0.0,
+      -4.15
+    ],
+    "boundsMax": [
+      4.15,
+      3.33,
+      4.15
+    ],
+    "aggregateFifo16": {
+      "vertices_transformed": 6224,
+      "acmr": 1.054915,
+      "atvr": 1.769187
+    },
+    "aggregateFifo32": {
+      "vertices_transformed": 5509,
+      "acmr": 0.933729,
+      "atvr": 1.565947
+    },
+    "aggregateVertexFetch": {
+      "bytes_fetched": 183104,
+      "overfetch": 1.000918
+    },
+    "materials": [
+      {
+        "name": "carved_travertine_stone",
+        "baseColorFactor": [
+          0.92,
+          0.9,
+          0.86,
+          1.0
+        ],
+        "metallicFactor": 0.02,
+        "roughnessFactor": 0.72,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "weathered_bronze",
+        "baseColorFactor": [
+          0.78,
+          0.68,
+          0.52,
+          1.0
+        ],
+        "metallicFactor": 0.78,
+        "roughnessFactor": 0.34,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "fountain_basin_water",
+        "baseColorFactor": [
+          0.42,
+          0.88,
+          0.96,
+          1.0
+        ],
+        "metallicFactor": 0.08,
+        "roughnessFactor": 0.12,
+        "emissiveFactor": [
+          0.06,
+          0.18,
+          0.22
+        ],
+        "hasBaseColorTexture": true
+      }
+    ],
+    "images": [
+      {
+        "index": 0,
+        "name": "fountain_travertine",
+        "mimeType": "image/png",
+        "byteLength": 18875,
+        "sha256": "3a763623c2d99394e7b89c8e3d9b2790e9c57f3418617e048a169ea3180de19c"
+      },
+      {
+        "index": 1,
+        "name": "fountain_bronze",
+        "mimeType": "image/png",
+        "byteLength": 30823,
+        "sha256": "5087aa38a8d3f35cd961c589e01e49f6f1a79b7113482d89d722f7cbf8f9c521"
+      },
+      {
+        "index": 2,
+        "name": "fountain_water",
+        "mimeType": "image/png",
+        "byteLength": 8856,
+        "sha256": "209e884056462a3e2a43bf1ff9c145a6861c94b7a3b6262fdbf7675526bcbd25"
+      }
+    ],
+    "primitives": [
+      {
+        "slotName": "fountain_stone",
+        "materialIndex": 0,
+        "vertexCount": 1802,
+        "triangleCount": 3080,
+        "fifo16": {
+          "vertices_transformed": 3256,
+          "unique_vertices": 1802,
+          "warps_executed": 1,
+          "acmr": 1.057143,
+          "atvr": 1.806881
+        },
+        "fifo32": {
+          "vertices_transformed": 3256,
+          "unique_vertices": 1802,
+          "warps_executed": 1,
+          "acmr": 1.057143,
+          "atvr": 1.806881
+        },
+        "vertexFetch": {
+          "bytes_fetched": 93760,
+          "overfetch": 1.000598
+        }
+      },
+      {
+        "slotName": "fountain_bronze",
+        "materialIndex": 1,
+        "vertexCount": 1112,
+        "triangleCount": 1808,
+        "fifo16": {
+          "vertices_transformed": 1906,
+          "unique_vertices": 1112,
+          "warps_executed": 1,
+          "acmr": 1.054204,
+          "atvr": 1.714029
+        },
+        "fifo32": {
+          "vertices_transformed": 1426,
+          "unique_vertices": 1112,
+          "warps_executed": 1,
+          "acmr": 0.788717,
+          "atvr": 1.282374
+        },
+        "vertexFetch": {
+          "bytes_fetched": 57856,
+          "overfetch": 1.000553
+        }
+      },
+      {
+        "slotName": "fountain_water",
+        "materialIndex": 2,
+        "vertexCount": 453,
+        "triangleCount": 784,
+        "fifo16": {
+          "vertices_transformed": 816,
+          "unique_vertices": 453,
+          "warps_executed": 1,
+          "acmr": 1.040816,
+          "atvr": 1.801325
+        },
+        "fifo32": {
+          "vertices_transformed": 676,
+          "unique_vertices": 453,
+          "warps_executed": 1,
+          "acmr": 0.862245,
+          "atvr": 1.492274
+        },
+        "vertexFetch": {
+          "bytes_fetched": 23616,
+          "overfetch": 1.002547
+        }
+      },
+      {
+        "slotName": "lod1_proxy",
+        "materialIndex": 0,
+        "vertexCount": 151,
+        "triangleCount": 228,
+        "fifo16": {
+          "vertices_transformed": 246,
+          "unique_vertices": 151,
+          "warps_executed": 1,
+          "acmr": 1.078947,
+          "atvr": 1.629139
+        },
+        "fifo32": {
+          "vertices_transformed": 151,
+          "unique_vertices": 151,
+          "warps_executed": 1,
+          "acmr": 0.662281,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 7872,
+          "overfetch": 1.002547
+        }
+      }
+    ]
+  },
+  "optimized": {
+    "path": "app/src/main/assets/models/environment/env_infinity_fountain.glb",
+    "fileBytes": 210332,
+    "fileSha256": "4429f0b57ac2919fce83a3a54e3b136f7bd5a0e02283999e3025383bd09e69fe",
+    "generator": "gltfpack 1.3",
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "totalVertices": 3518,
+    "totalTriangles": 5900,
+    "boundsMin": [
+      -4.15,
+      0.0,
+      -4.15
+    ],
+    "boundsMax": [
+      4.15,
+      3.33,
+      4.15
+    ],
+    "aggregateFifo16": {
+      "vertices_transformed": 3982,
+      "acmr": 0.674915,
+      "atvr": 1.131893
+    },
+    "aggregateFifo32": {
+      "vertices_transformed": 3914,
+      "acmr": 0.66339,
+      "atvr": 1.112564
+    },
+    "aggregateVertexFetch": {
+      "bytes_fetched": 183104,
+      "overfetch": 1.000918
+    },
+    "materials": [
+      {
+        "name": "carved_travertine_stone",
+        "baseColorFactor": [
+          0.92,
+          0.9,
+          0.86,
+          1
+        ],
+        "metallicFactor": 0.02,
+        "roughnessFactor": 0.72,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "weathered_bronze",
+        "baseColorFactor": [
+          0.78,
+          0.68,
+          0.52,
+          1
+        ],
+        "metallicFactor": 0.78,
+        "roughnessFactor": 0.34,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "fountain_basin_water",
+        "baseColorFactor": [
+          0.42,
+          0.88,
+          0.96,
+          1
+        ],
+        "metallicFactor": 0.08,
+        "roughnessFactor": 0.12,
+        "emissiveFactor": [
+          0.06,
+          0.18,
+          0.22
+        ],
+        "hasBaseColorTexture": true
+      }
+    ],
+    "images": [
+      {
+        "index": 0,
+        "name": "fountain_travertine",
+        "mimeType": "image/png",
+        "byteLength": 18875,
+        "sha256": "3a763623c2d99394e7b89c8e3d9b2790e9c57f3418617e048a169ea3180de19c"
+      },
+      {
+        "index": 1,
+        "name": "fountain_bronze",
+        "mimeType": "image/png",
+        "byteLength": 30823,
+        "sha256": "5087aa38a8d3f35cd961c589e01e49f6f1a79b7113482d89d722f7cbf8f9c521"
+      },
+      {
+        "index": 2,
+        "name": "fountain_water",
+        "mimeType": "image/png",
+        "byteLength": 8856,
+        "sha256": "209e884056462a3e2a43bf1ff9c145a6861c94b7a3b6262fdbf7675526bcbd25"
+      }
+    ],
+    "primitives": [
+      {
+        "slotName": "fountain_stone",
+        "materialIndex": 0,
+        "vertexCount": 1802,
+        "triangleCount": 3080,
+        "fifo16": {
+          "vertices_transformed": 2093,
+          "unique_vertices": 1802,
+          "warps_executed": 1,
+          "acmr": 0.679545,
+          "atvr": 1.161487
+        },
+        "fifo32": {
+          "vertices_transformed": 2073,
+          "unique_vertices": 1802,
+          "warps_executed": 1,
+          "acmr": 0.673052,
+          "atvr": 1.150388
+        },
+        "vertexFetch": {
+          "bytes_fetched": 93760,
+          "overfetch": 1.000598
+        }
+      },
+      {
+        "slotName": "fountain_bronze",
+        "materialIndex": 1,
+        "vertexCount": 1112,
+        "triangleCount": 1808,
+        "fifo16": {
+          "vertices_transformed": 1224,
+          "unique_vertices": 1112,
+          "warps_executed": 1,
+          "acmr": 0.676991,
+          "atvr": 1.100719
+        },
+        "fifo32": {
+          "vertices_transformed": 1196,
+          "unique_vertices": 1112,
+          "warps_executed": 1,
+          "acmr": 0.661504,
+          "atvr": 1.07554
+        },
+        "vertexFetch": {
+          "bytes_fetched": 57856,
+          "overfetch": 1.000553
+        }
+      },
+      {
+        "slotName": "fountain_water",
+        "materialIndex": 2,
+        "vertexCount": 453,
+        "triangleCount": 784,
+        "fifo16": {
+          "vertices_transformed": 505,
+          "unique_vertices": 453,
+          "warps_executed": 1,
+          "acmr": 0.644133,
+          "atvr": 1.11479
+        },
+        "fifo32": {
+          "vertices_transformed": 491,
+          "unique_vertices": 453,
+          "warps_executed": 1,
+          "acmr": 0.626276,
+          "atvr": 1.083885
+        },
+        "vertexFetch": {
+          "bytes_fetched": 23616,
+          "overfetch": 1.002547
+        }
+      },
+      {
+        "slotName": "lod1_proxy",
+        "materialIndex": 0,
+        "vertexCount": 151,
+        "triangleCount": 228,
+        "fifo16": {
+          "vertices_transformed": 160,
+          "unique_vertices": 151,
+          "warps_executed": 1,
+          "acmr": 0.701754,
+          "atvr": 1.059603
+        },
+        "fifo32": {
+          "vertices_transformed": 154,
+          "unique_vertices": 151,
+          "warps_executed": 1,
+          "acmr": 0.675439,
+          "atvr": 1.019868
+        },
+        "vertexFetch": {
+          "bytes_fetched": 7872,
+          "overfetch": 1.002547
+        }
+      }
+    ]
+  },
+  "comparison": {
+    "fifo16_transforms_saved": 2242,
+    "fifo16_transforms_reduction_pct": 36.02,
+    "fifo16_acmr_before": 1.054915,
+    "fifo16_acmr_after": 0.674915,
+    "fifo16_atvr_before": 1.769187,
+    "fifo16_atvr_after": 1.131893,
+    "fifo32_transforms_saved": 1595,
+    "fifo32_transforms_reduction_pct": 28.95,
+    "fifo32_acmr_before": 0.933729,
+    "fifo32_acmr_after": 0.66339,
+    "fifo32_atvr_before": 1.565947,
+    "fifo32_atvr_after": 1.112564,
+    "vertex_fetch_bytes_saved": 0,
+    "vertex_fetch_overfetch_before": 1.000918,
+    "vertex_fetch_overfetch_after": 1.000918,
+    "file_bytes_delta": -328
+  }
+}

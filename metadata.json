@@ -1,0 +1,6 @@
+{
+  "name": "Project Infinity",
+  "description": "Original native Android third-person 3D open-world game prototype powered by OpenGL ES 3.0.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

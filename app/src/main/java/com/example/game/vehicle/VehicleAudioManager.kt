@@ -213,6 +213,47 @@ object VehicleSoundSynthesizer {
         }
         return pcm
     }
+
+    /**
+     * Sputtering mechanical stall & steam-hiss cue played when a motorized engine fails from damage.
+     */
+    fun synthesizeEngineFail(): ShortArray {
+        val count = (SAMPLE_RATE * 0.45).toInt()
+        val pcm = ShortArray(count)
+        val twoPi = 2.0 * PI
+        var seed = 4241
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val stutter = 0.5 + 0.5 * sin(twoPi * 11.5 * t)
+            val env = exp(-t * 4.8) * (0.35 + 0.65 * stutter)
+            val freq = (88.0 - t * 140.0).coerceAtLeast(24.0)
+            seed = seed * 1103515245 + 12345
+            val hiss = ((((seed ushr 16) and 0x7FFF) / 16384.0) - 1.0) * 0.28 * exp(-t * 2.6)
+            val cough = 0.60 * sin(twoPi * freq * t) + 0.24 * sin(twoPi * freq * 2.0 * t)
+            pcm[i] = ((env * cough + hiss).coerceIn(-1.0, 1.0) * 22000.0).toInt().toShort()
+        }
+        return pcm
+    }
+
+    /**
+     * Dry mechanical starter-crank click/cough played when trying to start or rev a disabled engine.
+     */
+    fun synthesizeStarterFail(): ShortArray {
+        val count = (SAMPLE_RATE * 0.32).toInt()
+        val pcm = ShortArray(count)
+        val twoPi = 2.0 * PI
+        var seed = 8803
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE
+            val crankPulse = if (((t * 9.5).toInt() % 2) == 0) 1.0 else 0.18
+            val env = exp(-t * 6.5) * crankPulse
+            seed = seed * 1103515245 + 12345
+            val clack = ((((seed ushr 16) and 0x7FFF) / 16384.0) - 1.0) * 0.30
+            val crank = 0.52 * sin(twoPi * 115.0 * t) + 0.28 * sin(twoPi * 260.0 * t) + clack
+            pcm[i] = ((env * crank).coerceIn(-1.0, 1.0) * 19500.0).toInt().toShort()
+        }
+        return pcm
+    }
 }
 
 /**
@@ -228,12 +269,16 @@ class VehicleAudioManager(
     private val startupClips = HashMap<VehicleSoundProfile, ShortArray>()
     private val hornClips = HashMap<VehicleCategory, ShortArray>()
     private var shutdownClip: ShortArray? = null
+    private var engineFailClip: ShortArray? = null
+    private var starterFailClip: ShortArray? = null
     private var doorOpenClip: ShortArray? = null
     private var doorCloseClip: ShortArray? = null
     private var gearShiftClip: ShortArray? = null
     private var skidClip: ShortArray? = null
     private var trafficPassbyLightClip: ShortArray? = null
     private var trafficPassbyHeavyClip: ShortArray? = null
+    // Phase 3.3.4-R7: 3-tier cached collision waveforms (light/medium/heavy) to avoid per-impact synthesis
+    private val collisionClips: Array<ShortArray?> = arrayOfNulls(3)
 
     private var engineTrack: AudioTrack? = null
     private var activeProfile: VehicleSoundProfile? = null
@@ -243,6 +288,7 @@ class VehicleAudioManager(
     private var lastSkidTimeMs = 0L
     private var lastCollisionTimeMs = 0L
     private var lastHornTimeMs = 0L
+    private var lastStarterFailTimeMs = 0L
     private var lastTrafficAudioTimeMs = 0L
     private var lastVolume = 0.7f
     private var muted = false
@@ -269,8 +315,12 @@ class VehicleAudioManager(
     }
 
     fun startEngineLoop(profile: VehicleSoundProfile) {
+        if (muted || lastVolume <= 0.01f) {
+            stopEngineLoop()
+            return
+        }
         lastTriggeredEvent = "engine_start_${profile.name}"
-        if (!enableHardwarePlayback || muted || lastVolume <= 0.01f) {
+        if (!enableHardwarePlayback) {
             activeProfile = profile
             isEngineLoopPlaying = true
             return
@@ -309,9 +359,18 @@ class VehicleAudioManager(
     }
 
     fun updateEngineLoop(vehicle: VehicleInstance?) {
-        if (vehicle == null || (!vehicle.engineRunning && vehicle.category.hasEngine)) {
+        if (vehicle == null) {
             if (isEngineLoopPlaying) stopEngineLoop()
             return
+        }
+        if (vehicle.category.hasEngine) {
+            val shouldPlay = vehicle.engineState == VehicleEngineState.RUNNING &&
+                vehicle.engineRunning &&
+                !vehicle.isEngineDisabled
+            if (!shouldPlay) {
+                if (isEngineLoopPlaying) stopEngineLoop()
+                return
+            }
         }
         if (muted || lastVolume <= 0.01f) {
             if (isEngineLoopPlaying) stopEngineLoop()
@@ -324,7 +383,15 @@ class VehicleAudioManager(
         try {
             val baseRate = VehicleSoundSynthesizer.SAMPLE_RATE
             val pitchFactor = if (vehicle.category.hasEngine) {
-                (0.76f + ((vehicle.engineRpm - 800f) / 6200f).coerceIn(0f, 1.35f) * 1.15f)
+                val profile = VehicleHealthRecoverySpec.profileFor(vehicle.category)
+                val rpmRange = (profile.redlineRpm - profile.idleRpm).coerceAtLeast(1500f)
+                val basePitch = 0.76f + ((vehicle.engineRpm - profile.idleRpm) / rpmRange).coerceIn(0f, 1.25f) * 1.15f
+                if (vehicle.damageTier == VehicleDamageTier.SEVERE) {
+                    val sputter = (sin(System.currentTimeMillis() * 0.025).toFloat() * 0.045f)
+                    basePitch * (0.94f + sputter)
+                } else {
+                    basePitch
+                }
             } else {
                 // Bicycle chain speed modulation
                 (0.70f + (abs(vehicle.forwardSpeedMps) / 10f).coerceIn(0f, 1.2f))
@@ -371,6 +438,22 @@ class VehicleAudioManager(
         playOneShot(pcm, 0.46f)
     }
 
+    fun playEngineFail() {
+        stopEngineLoop()
+        lastTriggeredEvent = "engine_fail"
+        val pcm = engineFailClip ?: VehicleSoundSynthesizer.synthesizeEngineFail().also { engineFailClip = it }
+        playOneShot(pcm, 0.62f)
+    }
+
+    fun playStarterFail() {
+        val now = System.currentTimeMillis()
+        if (enableHardwarePlayback && now - lastStarterFailTimeMs < 600L) return
+        lastStarterFailTimeMs = now
+        lastTriggeredEvent = "starter_fail"
+        val pcm = starterFailClip ?: VehicleSoundSynthesizer.synthesizeStarterFail().also { starterFailClip = it }
+        playOneShot(pcm, 0.52f)
+    }
+
     fun playHorn(category: VehicleCategory) {
         val now = System.currentTimeMillis()
         if (now - lastHornTimeMs < 320L) return
@@ -402,7 +485,23 @@ class VehicleAudioManager(
         lastCollisionTimeMs = now
         lastTriggeredEvent = "collision"
         val intensity = (impactSpeedMps / 16f).coerceIn(0.25f, 1.0f)
-        playOneShot(VehicleSoundSynthesizer.synthesizeCollision(intensity), 0.72f * intensity)
+        playOneShot(cachedCollisionClip(intensity), 0.72f * intensity)
+    }
+
+    internal fun cachedCollisionClip(intensity: Float): ShortArray {
+        val tier = when {
+            intensity < 0.48f -> 0
+            intensity < 0.78f -> 1
+            else -> 2
+        }
+        val tierIntensity = when (tier) {
+            0 -> 0.35f
+            1 -> 0.65f
+            else -> 0.95f
+        }
+        return collisionClips[tier] ?: VehicleSoundSynthesizer.synthesizeCollision(tierIntensity).also {
+            collisionClips[tier] = it
+        }
     }
 
     fun playTireSkidIfDue() {
@@ -455,48 +554,53 @@ class VehicleAudioManager(
         lastTriggeredEvent = "traffic_collision"
         val atten = (1f - (distanceMeters / 50f)).coerceIn(0.1f, 1f)
         val intensity = (impactSpeedMps / 16f).coerceIn(0.25f, 1.0f)
-        playOneShot(VehicleSoundSynthesizer.synthesizeCollision(intensity), 0.50f * intensity * atten)
+        playOneShot(cachedCollisionClip(intensity), 0.50f * intensity * atten)
     }
 
     private fun playOneShot(pcm: ShortArray, gainScale: Float) {
         if (!enableHardwarePlayback || muted || lastVolume <= 0.01f) return
         val exec = sfxExecutor ?: return
+        if (exec.isShutdown) return
         if (!sfxBusy.compareAndSet(false, true)) return
         val gain = (lastVolume * gainScale).coerceIn(0f, 1f)
-        exec.execute {
-            var track: AudioTrack? = null
-            try {
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(VehicleSoundSynthesizer.SAMPLE_RATE)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(pcm.size * 2)
-                    .build()
-                track.write(pcm, 0, pcm.size)
-                track.setVolume(gain)
-                track.play()
-                val ms = ((pcm.size.toLong() * 1000L) / VehicleSoundSynthesizer.SAMPLE_RATE).coerceAtLeast(40L)
-                Thread.sleep(ms + 15L)
-            } catch (_: Throwable) {
-            } finally {
+        try {
+            exec.execute {
+                var track: AudioTrack? = null
                 try {
-                    track?.stop()
-                    track?.release()
+                    track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(VehicleSoundSynthesizer.SAMPLE_RATE)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .setBufferSizeInBytes(pcm.size * 2)
+                        .build()
+                    track.write(pcm, 0, pcm.size)
+                    track.setVolume(gain)
+                    track.play()
+                    val ms = ((pcm.size.toLong() * 1000L) / VehicleSoundSynthesizer.SAMPLE_RATE).coerceAtLeast(40L)
+                    Thread.sleep(ms + 15L)
                 } catch (_: Throwable) {
+                } finally {
+                    try {
+                        track?.stop()
+                        track?.release()
+                    } catch (_: Throwable) {
+                    }
+                    sfxBusy.set(false)
                 }
-                sfxBusy.set(false)
             }
+        } catch (_: Throwable) {
+            sfxBusy.set(false)
         }
     }
 
@@ -508,5 +612,6 @@ class VehicleAudioManager(
         stopEngineLoop()
         sfxExecutor?.shutdownNow()
         sfxExecutor = null
+        sfxBusy.set(false)
     }
 }

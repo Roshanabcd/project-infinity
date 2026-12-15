@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.core.CrashDiagnosticsSnapshot
 import com.example.game.settings.CameraShoulderOffset
 import com.example.game.settings.FrameRateLimit
 import com.example.game.settings.GameSettings
@@ -58,7 +59,11 @@ fun SettingsScreen(
     settings: GameSettings,
     onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
     onResetDefaults: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    deviceTierLabel: String? = null,
+    onApplyRecommendedPreset: (() -> Unit)? = null,
+    crashDiagnostics: CrashDiagnosticsSnapshot = CrashDiagnosticsSnapshot(),
+    onClearCrashDiagnostics: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
     val gfx = settings.effectiveGraphics
@@ -197,6 +202,33 @@ fun SettingsScreen(
                         color = TextSecondary,
                         modifier = Modifier.testTag("graphics_preset_summary")
                     )
+
+                    if (deviceTierLabel != null && onApplyRecommendedPreset != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ElectricCyan.copy(alpha = 0.14f))
+                                .border(1.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onApplyRecommendedPreset)
+                                .padding(horizontal = 12.dp)
+                                .testTag("settings_apply_recommended_preset"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Apply Recommended · $deviceTierLabel",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ElectricCyan
+                            )
+                            Text(
+                                text = "AUTO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarAmber
+                            )
+                        }
+                    }
 
                     Text(text = "FRAME-RATE LIMIT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     Row(
@@ -635,6 +667,47 @@ fun SettingsScreen(
                         tag = "slider_sfx_volume",
                         onValueChange = { v -> onUpdateSettings { it.copy(sfxVolume = v) } }
                     )
+
+                    HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "STABILITY & OFFLINE DIAGNOSTICS",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ElectricCyan
+                    )
+                    Text(
+                        text = "Local crash/fault reports: ${crashDiagnostics.reportCount} stored offline" +
+                            if (crashDiagnostics.safeModeApplied) " · Safe recovery active" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.testTag("settings_crash_diag_status")
+                    )
+                    if (crashDiagnostics.lastReportSummary != null) {
+                        Text(
+                            text = crashDiagnostics.lastReportSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SolarAmber,
+                            maxLines = 2
+                        )
+                    }
+                    if (onClearCrashDiagnostics != null && crashDiagnostics.reportCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(ObsidianBg)
+                                .border(1.dp, BorderSubtle, RoundedCornerShape(8.dp))
+                                .clickable(onClick = onClearCrashDiagnostics)
+                                .testTag("settings_clear_crash_diag"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Clear Local Crash Diagnostics",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextPrimary
+                            )
+                        }
+                    }
                 }
             }
         }

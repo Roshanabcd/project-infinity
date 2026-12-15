@@ -1,0 +1,185 @@
+{
+  "schemaVersion": 1,
+  "specId": "character_footstep_audio_v1",
+  "revision": "PHASE-3.3.4-R6",
+  "platforms": [
+    "android_infinity_engine",
+    "linux_godot4",
+    "windows_godot4"
+  ],
+  "license": "CC0-1.0 / Original Project Infinity Offline Synthesis",
+  "audioFormat": {
+    "container": "RIFF_WAV_PCM",
+    "sampleRateHz": 22050,
+    "bitDepth": 16,
+    "channels": 1,
+    "assetRoot": "audio/footsteps/",
+    "mixerOutputChannels": 2,
+    "maxSimultaneousVoices": 12
+  },
+  "animationSync": {
+    "strideCycleModel": "normalized_clip_phase_0_to_1",
+    "leftHeelStrikePhase": 0.25,
+    "rightHeelStrikePhase": 0.75,
+    "suppressFrameZeroOnClipSwitch": true,
+    "bipedalPitchBiasLeft": 0.985,
+    "bipedalPitchBiasRight": 1.015,
+    "randomGainJitterFraction": 0.06,
+    "noImmediateRepeatHistorySize": 2
+  },
+  "surfaces": {
+    "asphalt": {
+      "displayName": "Asphalt",
+      "baseGain": 0.88,
+      "pitchScale": 1.0,
+      "brightnessHz": 5400.0,
+      "landGainScale": 1.0,
+      "footstepClips": [
+        "audio/footsteps/step_asphalt_01.wav",
+        "audio/footsteps/step_asphalt_02.wav",
+        "audio/footsteps/step_asphalt_03.wav",
+        "audio/footsteps/step_asphalt_04.wav"
+      ],
+      "landClips": [
+        "audio/footsteps/land_asphalt_01.wav",
+        "audio/footsteps/land_asphalt_02.wav"
+      ]
+    },
+    "concrete": {
+      "displayName": "Concrete",
+      "baseGain": 0.92,
+      "pitchScale": 1.03,
+      "brightnessHz": 6400.0,
+      "landGainScale": 1.04,
+      "footstepClips": [
+        "audio/footsteps/step_concrete_01.wav",
+        "audio/footsteps/step_concrete_02.wav",
+        "audio/footsteps/step_concrete_03.wav",
+        "audio/footsteps/step_concrete_04.wav"
+      ],
+      "landClips": [
+        "audio/footsteps/land_concrete_01.wav",
+        "audio/footsteps/land_concrete_02.wav"
+      ]
+    },
+    "grass": {
+      "displayName": "Grass",
+      "baseGain": 0.78,
+      "pitchScale": 0.97,
+      "brightnessHz": 4600.0,
+      "landGainScale": 0.88,
+      "footstepClips": [
+        "audio/footsteps/step_grass_01.wav",
+        "audio/footsteps/step_grass_02.wav",
+        "audio/footsteps/step_grass_03.wav",
+        "audio/footsteps/step_grass_04.wav"
+      ],
+      "landClips": [
+        "audio/footsteps/land_grass_01.wav",
+        "audio/footsteps/land_grass_02.wav"
+      ]
+    },
+    "sand": {
+      "displayName": "Sand",
+      "baseGain": 0.84,
+      "pitchScale": 0.96,
+      "brightnessHz": 5200.0,
+      "landGainScale": 0.92,
+      "footstepClips": [
+        "audio/footsteps/step_sand_01.wav",
+        "audio/footsteps/step_sand_02.wav",
+        "audio/footsteps/step_sand_03.wav",
+        "audio/footsteps/step_sand_04.wav"
+      ],
+      "landClips": [
+        "audio/footsteps/land_sand_01.wav",
+        "audio/footsteps/land_sand_02.wav"
+      ]
+    },
+    "indoor_floor": {
+      "displayName": "Indoor Flooring",
+      "baseGain": 0.94,
+      "pitchScale": 1.01,
+      "brightnessHz": 5800.0,
+      "landGainScale": 1.06,
+      "footstepClips": [
+        "audio/footsteps/step_indoor_floor_01.wav",
+        "audio/footsteps/step_indoor_floor_02.wav",
+        "audio/footsteps/step_indoor_floor_03.wav",
+        "audio/footsteps/step_indoor_floor_04.wav"
+      ],
+      "landClips": [
+        "audio/footsteps/land_indoor_floor_01.wav",
+        "audio/footsteps/land_indoor_floor_02.wav"
+      ]
+    }
+  },
+  "gaits": {
+    "crouch": {
+      "gainScale": 0.36,
+      "pitchMin": 0.86,
+      "pitchMax": 0.95,
+      "lowPassCutoffHz": 1850.0,
+      "minIntervalMs": 260
+    },
+    "walk": {
+      "gainScale": 0.62,
+      "pitchMin": 0.93,
+      "pitchMax": 1.05,
+      "lowPassCutoffHz": 4200.0,
+      "minIntervalMs": 235
+    },
+    "jog": {
+      "gainScale": 0.78,
+      "pitchMin": 0.97,
+      "pitchMax": 1.09,
+      "lowPassCutoffHz": 5800.0,
+      "minIntervalMs": 185
+    },
+    "run": {
+      "gainScale": 0.90,
+      "pitchMin": 1.00,
+      "pitchMax": 1.12,
+      "lowPassCutoffHz": 7200.0,
+      "minIntervalMs": 150
+    },
+    "sprint": {
+      "gainScale": 1.04,
+      "pitchMin": 1.03,
+      "pitchMax": 1.15,
+      "lowPassCutoffHz": 8800.0,
+      "minIntervalMs": 120
+    }
+  },
+  "jumpAndLand": {
+    "jumpGain": 0.56,
+    "jumpSurfaceScuffGain": 0.34,
+    "jumpPitchMin": 0.93,
+    "jumpPitchMax": 1.07,
+    "jumpClips": [
+      "audio/footsteps/jump_01.wav",
+      "audio/footsteps/jump_02.wav",
+      "audio/footsteps/jump_03.wav"
+    ],
+    "landSoftThresholdMps": 2.5,
+    "landHardThresholdMps": 9.5,
+    "landMinGain": 0.56,
+    "landMaxGain": 1.08,
+    "landSoftPitch": 1.02,
+    "landHardPitch": 0.88
+  },
+  "npcSpatial": {
+    "refDistanceMeters": 1.8,
+    "maxDistanceMeters": 18.0,
+    "rolloffExponent": 1.65,
+    "stereoPanStrength": 0.85,
+    "distanceLowPassMinHz": 950.0,
+    "distanceLowPassMaxHz": 6500.0,
+    "maxSimultaneousNpcVoices": 5,
+    "perNpcMinIntervalSec": 0.24,
+    "globalMinIntervalSec": 0.045,
+    "npcWalkGainScale": 0.54,
+    "npcJogGainScale": 0.72,
+    "mutedInsideVehicleScale": 0.28
+  }
+}

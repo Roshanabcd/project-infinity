@@ -84,11 +84,24 @@ class InfinityRenderer(
     private val lightingSystem = LightingSystem()
     private val frustum = Frustum()
     private val performanceMonitor = PerformanceMonitor()
+    private val framePacer = FramePacer()
 
     // Active GPU-resident streamed sectors (created/deleted strictly on the GL thread)
     private val gpuSectors = HashMap<SectorId, GpuSector>(20)
     private val visibleSectorsScratch = ArrayList<GpuSector>(16)
+    private val combinedRenderVehiclesScratch = ArrayList<VehicleInstance>(80)
+    private val shadowVehiclesScratch = ArrayList<VehicleInstance>(64)
+    private val trimEvictIdsScratch = ArrayList<SectorId>(16)
+    private var cachedWaterBounds: Array<AABB>? = null
+    private val glDrawNone = intArrayOf(GLES30.GL_NONE)
     private var totalSectorGpuBytes: Long = 0L
+    private var renderFrameCounter: Long = 0L
+    private var lastShadowFocusX: Float = Float.NaN
+    private var lastShadowFocusZ: Float = Float.NaN
+    private var lastBaseUserScale: Float = -1f
+    private var lastWantHdr: Boolean = false
+    @Volatile private var glResourcesReady: Boolean = false
+    @Volatile private var runtimeDisablePostFx: Boolean = false
 
     private lateinit var worldShader: ShaderProgram
     private lateinit var batchedWorldShader: ShaderProgram
@@ -297,132 +310,204 @@ class InfinityRenderer(
         Matrix.scaleM(studioRingMatrix, 0, 1.72f, 0.04f, 1.72f)
 
         val initialGfx = gameManager.settingsManager.current.effectiveGraphics
-        assets.initializeGpuAssets(initialGfx.textureQuality)
-        gltfGpuCache.releaseAll()
-        gpuSectors.clear()
-        totalSectorGpuBytes = 0L
-        gameManager.worldManager.streamer.resetGpuStatesForContextLoss()
-        performanceMonitor.reset()
-        lastFrameNanos = System.nanoTime()
+        try {
+            assets.initializeGpuAssets(initialGfx.textureQuality)
+            gltfGpuCache.releaseAll()
+            gpuSectors.clear()
+            totalSectorGpuBytes = 0L
+            cachedWaterBounds = null
+            runtimeDisablePostFx = false
+            lastShadowFocusX = Float.NaN
+            lastShadowFocusZ = Float.NaN
+            gameManager.worldManager.streamer.resetGpuStatesForContextLoss()
+            performanceMonitor.reset()
+            framePacer.reset()
+            lastFrameNanos = System.nanoTime()
+            glResourcesReady = true
+        } catch (t: Throwable) {
+            glResourcesReady = false
+            gameManager.recordRecoverableSubsystemFault("RENDERER_INIT", t, "Failed to initialize GL surface resources")
+        }
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-        screenWidth = max(1, width)
-        screenHeight = max(1, height)
-        val settings = gameManager.settingsManager.current
-        val gfx = settings.effectiveGraphics
-        val effScale = performanceMonitor.effectiveRenderScale(
-            gfx.renderResolutionScale,
-            settings.adaptivePerformanceMode
-        )
-        ensureSceneFbo(effScale, wantHdr = wantsPostFx(gfx, false))
-        ensureShadowFbo(gfx.shadowMapSize)
+        if (!glResourcesReady) return
+        try {
+            screenWidth = max(1, width)
+            screenHeight = max(1, height)
+            val settings = gameManager.settingsManager.current
+            val gfx = settings.effectiveGraphics
+            val effScale = performanceMonitor.effectiveRenderScale(
+                gfx.renderResolutionScale,
+                settings.adaptivePerformanceMode
+            )
+            ensureSceneFbo(effScale, wantHdr = wantsPostFx(gfx, false), forceResize = true)
+            ensureShadowFbo(gfx.shadowMapSize)
+        } catch (t: Throwable) {
+            runtimeDisablePostFx = true
+            gameManager.recordRecoverableSubsystemFault("RENDERER_RESIZE", t, "Recovered GL surface resize fault")
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        if (!glResourcesReady) return
         val frameStartNanos = System.nanoTime()
-        val dt = ((frameStartNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        val dt = ((frameStartNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(
+            PerformanceStabilitySpec.DT_MIN_SECONDS,
+            PerformanceStabilitySpec.DT_MAX_SECONDS
+        )
         lastFrameNanos = frameStartNanos
         elapsedTimeSec += dt
+        renderFrameCounter++
 
         val settings = gameManager.settingsManager.current
-        val gfx = settings.effectiveGraphics
-        val screen = gameManager.uiState.value.screen
-        val isCustomizePreview = (screen == GameScreen.CUSTOMIZE)
-        val isVehicleCustomize = (screen == GameScreen.VEHICLE_CUSTOMIZE)
+        try {
+            val gfx = settings.effectiveGraphics
+            val screen = gameManager.uiState.value.screen
+            val isCustomizePreview = (screen == GameScreen.CUSTOMIZE)
+            val isVehicleCustomize = (screen == GameScreen.VEHICLE_CUSTOMIZE)
 
-        // Dynamically rebuild procedural PBR texture resolution when Texture Quality changes in Settings
-        if (gfx.textureQuality != assets.activeTextureQuality) {
-            assets.rebuildTextures(gfx.textureQuality)
-        }
-
-        if (isCustomizePreview) {
-            gameManager.stepCustomizationPreview(dt)
-        } else {
-            gameManager.stepSimulation(dt)
-        }
-
-        val quality = settings.graphicsQuality
-        val budget = if (settings.adaptivePerformanceMode) performanceMonitor.currentBudget else AdaptivePerformanceBudget()
-        gameManager.reportAdaptiveNpcMultiplier(budget.npcPopulationMultiplier)
-        gameManager.reportAdaptiveTrafficMultiplier(budget.trafficDensityMultiplier)
-        val effScale = performanceMonitor.effectiveRenderScale(gfx.renderResolutionScale, settings.adaptivePerformanceMode)
-        ensureSceneFbo(effScale, wantHdr = wantsPostFx(gfx, isVehicleCustomize))
-        ensureShadowFbo(gfx.shadowMapSize)
-
-        val appearance = gameManager.activeRenderAppearance()
-        val maleGpuModel = gameManager.getOrLoadCharacterAsset(BodyPreset.MALE)?.let { gltfGpuCache.getOrUpload(it) }
-        val femaleGpuModel = gameManager.getOrLoadCharacterAsset(BodyPreset.FEMALE)?.let { gltfGpuCache.getOrUpload(it) }
-        val gpuCharModel = if (appearance.bodyPreset == BodyPreset.MALE) maleGpuModel else femaleGpuModel
-        val animator = gameManager.animationManager.skeletalAnimator
-
-        lastDrawCallCount = 0
-        frameTriangles = 0
-        frameShadowMs = 0f
-
-        if (isCustomizePreview) {
-            renderCustomizationPreviewScene(gpuCharModel, animator, appearance, quality, gfx)
-        } else {
-            val activeVeh = gameManager.vehicleManager.activeVehicle()
-            val streamPos = activeVeh?.position ?: gameManager.playerController.position
-            val streamVel = activeVeh?.velocity ?: gameManager.playerController.horizontalVelocity
-            syncStreamedSectors(streamPos, streamVel, quality, gfx, budget)
-            renderWorldGameplayScene(
-                gpuCharModel = gpuCharModel,
-                maleGpuModel = maleGpuModel,
-                femaleGpuModel = femaleGpuModel,
-                animator = animator,
-                appearance = appearance,
-                settings = settings,
-                quality = quality,
-                gfx = gfx,
-                budget = budget,
-                effectiveRenderScale = effScale,
-                isVehicleCustomizeMode = isVehicleCustomize
-            )
-        }
-
-        lastFrameCpuMs = (System.nanoTime() - frameStartNanos) / 1_000_000f
-
-        val activeObjs = visibleSectorsScratch.sumOf { it.staticObjectCount + it.dynamicObjects.size } +
-            gameManager.vehicleManager.vehicles.size +
-            gameManager.trafficManager.activeTrafficVehicles.size +
-            gameManager.npcManager.populationManager.activeCount
-        val snap = performanceMonitor.recordFrame(
-            dtSec = dt,
-            cpuRenderMs = lastFrameCpuMs,
-            shadowPassMs = frameShadowMs,
-            collisionMs = gameManager.physicsSystem.lastCollisionTimeMs,
-            drawCalls = lastDrawCallCount,
-            triangles = frameTriangles,
-            loadedSectors = gpuSectors.size,
-            visibleSectors = visibleSectorsScratch.size,
-            totalSectors = SectorId.TOTAL_SECTORS,
-            activeObjects = activeObjs,
-            gpuMemoryBytes = assets.estimatedTextureBytes + totalSectorGpuBytes,
-            baseQualityScale = gfx.renderResolutionScale,
-            adaptiveEnabled = settings.adaptivePerformanceMode,
-            targetFps = settings.frameRateLimit.fps,
-            textureBudgetBytes = assets.estimatedTextureBytes
-        )
-        if (snap != null) {
-            gameManager.reportPerformance(snap)
-        }
-
-        val targetFrameMs = when (settings.frameRateLimit) {
-            FrameRateLimit.FPS_30 -> 33L
-            FrameRateLimit.FPS_45 -> 22L
-            FrameRateLimit.FPS_60 -> 0L
-        }
-        if (targetFrameMs > 0L) {
-            val spentMs = (System.nanoTime() - frameStartNanos) / 1_000_000L
-            if (spentMs < targetFrameMs - 1L) {
-                runCatching { Thread.sleep(targetFrameMs - spentMs) }
+            // Respond safely to Android onTrimMemory / onLowMemory signals on the GL thread
+            val trimSignal = gameManager.consumePendingGpuMemoryTrim()
+            if (trimSignal > 0) {
+                handleGpuMemoryTrim(trimSignal)
             }
+            performanceMonitor.updateOsMemoryPressure(gameManager.memoryPressureLevel)
+
+            // Dynamically rebuild procedural PBR texture resolution when Texture Quality changes in Settings
+            if (gfx.textureQuality != assets.activeTextureQuality) {
+                assets.rebuildTextures(gfx.textureQuality)
+            }
+
+            if (isCustomizePreview) {
+                gameManager.stepCustomizationPreview(dt)
+            } else {
+                try {
+                    gameManager.stepSimulation(dt)
+                } catch (simErr: Throwable) {
+                    gameManager.recordRecoverableSubsystemFault("SIMULATION", simErr, "Recovered simulation step fault")
+                }
+            }
+
+            val quality = settings.graphicsQuality
+            val budget = if (settings.adaptivePerformanceMode || gameManager.memoryPressureLevel == MemoryPressureLevel.CRITICAL) {
+                performanceMonitor.currentBudget
+            } else {
+                AdaptivePerformanceBudget()
+            }
+            gameManager.reportAdaptiveNpcMultiplier(budget.npcPopulationMultiplier)
+            gameManager.reportAdaptiveTrafficMultiplier(budget.trafficDensityMultiplier)
+            val effScale = performanceMonitor.effectiveRenderScale(gfx.renderResolutionScale, settings.adaptivePerformanceMode)
+            val wantHdr = wantsPostFx(gfx, isVehicleCustomize)
+            val userChangedFboConfig = (lastBaseUserScale != gfx.renderResolutionScale || lastWantHdr != wantHdr)
+            lastBaseUserScale = gfx.renderResolutionScale
+            lastWantHdr = wantHdr
+            ensureSceneFbo(effScale, wantHdr = wantHdr, forceResize = userChangedFboConfig)
+            ensureShadowFbo(gfx.shadowMapSize)
+
+            val appearance = gameManager.activeRenderAppearance()
+            val maleGpuModel = gameManager.getOrLoadCharacterAsset(BodyPreset.MALE)?.let { gltfGpuCache.getOrUpload(it) }
+            val femaleGpuModel = gameManager.getOrLoadCharacterAsset(BodyPreset.FEMALE)?.let { gltfGpuCache.getOrUpload(it) }
+            val gpuCharModel = if (appearance.bodyPreset == BodyPreset.MALE) maleGpuModel else femaleGpuModel
+            val animator = gameManager.animationManager.skeletalAnimator
+
+            lastDrawCallCount = 0
+            frameTriangles = 0
+            frameShadowMs = 0f
+
+            if (isCustomizePreview) {
+                renderCustomizationPreviewScene(gpuCharModel, animator, appearance, quality, gfx)
+            } else {
+                val activeVeh = gameManager.vehicleManager.activeVehicle()
+                val streamPos = activeVeh?.position ?: gameManager.playerController.position
+                val streamVel = activeVeh?.velocity ?: gameManager.playerController.horizontalVelocity
+                syncStreamedSectors(streamPos, streamVel, quality, gfx, budget)
+                renderWorldGameplayScene(
+                    gpuCharModel = gpuCharModel,
+                    maleGpuModel = maleGpuModel,
+                    femaleGpuModel = femaleGpuModel,
+                    animator = animator,
+                    appearance = appearance,
+                    settings = settings,
+                    quality = quality,
+                    gfx = gfx,
+                    budget = budget,
+                    effectiveRenderScale = effScale,
+                    dtSec = dt,
+                    isVehicleCustomizeMode = isVehicleCustomize
+                )
+            }
+
+            lastFrameCpuMs = (System.nanoTime() - frameStartNanos) / 1_000_000f
+
+            var activeObjs = gameManager.vehicleManager.vehicles.size +
+                gameManager.trafficManager.activeTrafficVehicles.size +
+                gameManager.npcManager.populationManager.activeCount
+            for (i in visibleSectorsScratch.indices) {
+                val sec = visibleSectorsScratch[i]
+                activeObjs += sec.staticObjectCount + sec.dynamicObjects.size
+            }
+            val snap = performanceMonitor.recordFrame(
+                dtSec = dt,
+                cpuRenderMs = lastFrameCpuMs,
+                shadowPassMs = frameShadowMs,
+                collisionMs = gameManager.physicsSystem.lastCollisionTimeMs,
+                drawCalls = lastDrawCallCount,
+                triangles = frameTriangles,
+                loadedSectors = gpuSectors.size,
+                visibleSectors = visibleSectorsScratch.size,
+                totalSectors = SectorId.TOTAL_SECTORS,
+                activeObjects = activeObjs,
+                gpuMemoryBytes = assets.estimatedTextureBytes + totalSectorGpuBytes,
+                baseQualityScale = gfx.renderResolutionScale,
+                adaptiveEnabled = settings.adaptivePerformanceMode,
+                targetFps = settings.frameRateLimit.fps,
+                textureBudgetBytes = assets.estimatedTextureBytes
+            )
+            if (snap != null) {
+                gameManager.reportPerformance(snap)
+            }
+        } catch (oom: OutOfMemoryError) {
+            runtimeDisablePostFx = true
+            handleGpuMemoryTrim(trimLevel = 2)
+            gameManager.recordRecoverableSubsystemFault("RENDERER_OOM", oom, "Recovered from GL frame OOM by trimming caches")
+        } catch (t: Throwable) {
+            runtimeDisablePostFx = true
+            gameManager.recordRecoverableSubsystemFault("RENDERER_FRAME", t, "Recovered GL frame draw fault")
+        }
+
+        // Precision hybrid 30/45/60 FPS pacing (prevents 120 Hz thermal runaway & coarse Thread.sleep judder)
+        framePacer.paceFrame(frameStartNanos, settings.frameRateLimit)
+    }
+
+    private fun handleGpuMemoryTrim(trimLevel: Int) {
+        val activeVeh = gameManager.vehicleManager.activeVehicle()
+        val focus = activeVeh?.position ?: gameManager.playerController.position
+        val currentSid = SectorId.fromWorld(focus.x, focus.z)
+        trimEvictIdsScratch.clear()
+        for ((sid, _) in gpuSectors) {
+            if (sid == currentSid) continue
+            if (trimLevel >= 2 || sid.distanceToPointXZ(focus.x, focus.z) > 160f) {
+                trimEvictIdsScratch.add(sid)
+            }
+        }
+        for (i in trimEvictIdsScratch.indices) {
+            val removed = gpuSectors.remove(trimEvictIdsScratch[i])
+            if (removed != null) {
+                totalSectorGpuBytes = (totalSectorGpuBytes - removed.estimatedGpuBytes).coerceAtLeast(0L)
+                removed.delete()
+            }
+        }
+        if (trimEvictIdsScratch.isNotEmpty()) {
+            gameManager.worldManager.streamer.resetGpuStatesForContextLoss()
+        }
+        if (trimLevel >= 2) {
+            deleteSceneFbo()
         }
     }
 
     private fun wantsPostFx(gfx: GraphicsConfig, isVehicleCustomizeMode: Boolean): Boolean {
+        if (runtimeDisablePostFx) return false
         return gfx.antiAliasingFxaa ||
             gfx.bloomEnabled ||
             gfx.motionBlurEnabled ||
@@ -445,11 +530,14 @@ class InfinityRenderer(
         val effectiveDraw = (gfx.drawDistance * budget.lodDistanceMultiplier).coerceIn(115f, 340f)
         streamer.updateStreaming(focusPos, quality, velocityXZ, drawDistanceOverride = effectiveDraw + 35f)
 
+        val evictCpuAfterUpload = gameManager.devicePerformanceTier.evictCpuCacheAfterGpuUpload ||
+            gameManager.memoryPressureLevel != MemoryPressureLevel.NORMAL
+
         val currentSid = SectorId.fromWorld(focusPos.x, focusPos.z)
         if (!gpuSectors.containsKey(currentSid)) {
             val cpu = streamer.prepareSectorSync(currentSid)
             uploadCpuSectorToGpu(cpu)
-            streamer.markSectorLoadedOnGpu(currentSid)
+            streamer.markSectorLoadedOnGpu(currentSid, evictCpuCopy = evictCpuAfterUpload)
         }
 
         val speedMps = velocityXZ.lengthXZ()
@@ -463,7 +551,7 @@ class InfinityRenderer(
             if (!gpuSectors.containsKey(cpu.sectorId)) {
                 uploadCpuSectorToGpu(cpu)
             }
-            streamer.markSectorLoadedOnGpu(cpu.sectorId)
+            streamer.markSectorLoadedOnGpu(cpu.sectorId, evictCpuCopy = evictCpuAfterUpload)
         }
 
         val evictions = streamer.drainEvictions()
@@ -654,6 +742,7 @@ class InfinityRenderer(
         gfx: GraphicsConfig,
         budget: AdaptivePerformanceBudget,
         effectiveRenderScale: Float,
+        dtSec: Float = 0.016f,
         isVehicleCustomizeMode: Boolean = false
     ) {
         val vm = gameManager.vehicleManager
@@ -662,28 +751,27 @@ class InfinityRenderer(
 
         val customVeh = if (isVehicleCustomizeMode) vm.customizationTarget.value ?: activeVeh else null
 
-        val (camEye, camTarget, fovDeg) = when {
-            customVeh != null -> {
-                val orbitRad = Math.toRadians((elapsedTimeSec * 16f + customVeh.yawDeg + 35f).toDouble())
-                val dist = if (customVeh.category.isTwoWheeler) 3.4f else 5.8f
-                val eye = Vec3(
-                    customVeh.position.x + sin(orbitRad).toFloat() * dist,
-                    customVeh.position.y + if (customVeh.category.isTwoWheeler) 1.45f else 1.85f,
-                    customVeh.position.z + cos(orbitRad).toFloat() * dist
-                )
-                val target = Vec3(customVeh.position.x, customVeh.position.y + 0.85f, customVeh.position.z)
-                Triple(eye, target, 48f)
-            }
-            inVehicle -> Triple(
-                vm.cameraManager.eyePosition,
-                vm.cameraManager.lookTarget,
-                vm.cameraManager.currentFovDeg
+        val camEye: Vec3
+        val camTarget: Vec3
+        val fovDeg: Float
+        if (customVeh != null) {
+            val orbitRad = Math.toRadians((elapsedTimeSec * 16f + customVeh.yawDeg + 35f).toDouble())
+            val dist = if (customVeh.category.isTwoWheeler) 3.4f else 5.8f
+            camEye = Vec3(
+                customVeh.position.x + sin(orbitRad).toFloat() * dist,
+                customVeh.position.y + if (customVeh.category.isTwoWheeler) 1.45f else 1.85f,
+                customVeh.position.z + cos(orbitRad).toFloat() * dist
             )
-            else -> Triple(
-                gameManager.cameraManager.eyePosition,
-                gameManager.cameraManager.lookTarget,
-                54f
-            )
+            camTarget = Vec3(customVeh.position.x, customVeh.position.y + 0.85f, customVeh.position.z)
+            fovDeg = 48f
+        } else if (inVehicle) {
+            camEye = vm.cameraManager.eyePosition
+            camTarget = vm.cameraManager.lookTarget
+            fovDeg = vm.cameraManager.currentFovDeg
+        } else {
+            camEye = gameManager.cameraManager.eyePosition
+            camTarget = gameManager.cameraManager.lookTarget
+            fovDeg = 54f
         }
 
         val seatedTransform = if (inVehicle && activeVeh != null) {
@@ -700,22 +788,31 @@ class InfinityRenderer(
 
         val shadowsActive = gfx.shadowMapSize > 0 && shadowFbo != 0
         if (shadowsActive) {
-            val shStart = System.nanoTime()
-            renderBatchedShadowPass(
-                focusPos = shadowFocus,
-                charPos = renderCharPos,
-                charYaw = renderCharYaw,
-                drawCharShadow = drawCharacter,
-                gpuCharModel = gpuCharModel,
-                maleGpuModel = maleGpuModel,
-                femaleGpuModel = femaleGpuModel,
-                animator = animator,
-                appearance = appearance,
-                settings = settings,
-                gfx = gfx,
-                budget = budget
-            )
-            frameShadowMs = (System.nanoTime() - shStart) / 1_000_000f
+            val shadowStride = budget.shadowPassStride.coerceAtLeast(1)
+            val focusMovedFar = lastShadowFocusX.isNaN() ||
+                abs(shadowFocus.x - lastShadowFocusX) > 1.5f ||
+                abs(shadowFocus.z - lastShadowFocusZ) > 1.5f
+            val shouldRebuildShadows = shadowStride <= 1 || focusMovedFar || (renderFrameCounter % shadowStride.toLong() == 0L)
+            if (shouldRebuildShadows) {
+                val shStart = System.nanoTime()
+                renderBatchedShadowPass(
+                    focusPos = shadowFocus,
+                    charPos = renderCharPos,
+                    charYaw = renderCharYaw,
+                    drawCharShadow = drawCharacter,
+                    gpuCharModel = gpuCharModel,
+                    maleGpuModel = maleGpuModel,
+                    femaleGpuModel = femaleGpuModel,
+                    animator = animator,
+                    appearance = appearance,
+                    settings = settings,
+                    gfx = gfx,
+                    budget = budget
+                )
+                frameShadowMs = (System.nanoTime() - shStart) / 1_000_000f
+                lastShadowFocusX = shadowFocus.x
+                lastShadowFocusZ = shadowFocus.z
+            }
         } else {
             Matrix.setIdentityM(lightSpaceMatrix, 0)
         }
@@ -777,15 +874,13 @@ class InfinityRenderer(
         frameTriangles += staticPropStats.triangles
 
         // 4. Render 3D Vehicles (parked/player fleet + Phase 3.2 autonomous traffic sharing cached GLBs)
-        val combinedRenderVehicles = ArrayList<VehicleInstance>(
-            vm.vehicles.size + if (isVehicleCustomizeMode) 0 else gameManager.trafficManager.activeTrafficVehicles.size
-        )
-        combinedRenderVehicles.addAll(vm.vehicles)
+        combinedRenderVehiclesScratch.clear()
+        combinedRenderVehiclesScratch.addAll(vm.vehicles)
         if (!isVehicleCustomizeMode) {
-            combinedRenderVehicles.addAll(gameManager.trafficManager.activeTrafficVehicles)
+            combinedRenderVehiclesScratch.addAll(gameManager.trafficManager.activeTrafficVehicles)
         }
         val vehStats = vehicleRenderer.renderVehicles(
-            vehicles = combinedRenderVehicles,
+            vehicles = combinedRenderVehiclesScratch,
             camEye = camEye,
             frustum = frustum,
             viewProjMatrix = viewProjMatrix,
@@ -875,7 +970,8 @@ class InfinityRenderer(
                 gfx = gfx,
                 shadowsActive = shadowsActive,
                 lightEnv = lightEnv,
-                outputLinear = outputLinear
+                outputLinear = outputLinear,
+                dtSec = dtSec
             )
         }
 
@@ -1000,17 +1096,17 @@ class InfinityRenderer(
         GLES30.glBindVertexArray(0)
 
         val vm = gameManager.vehicleManager
-        val shadowVehicles = ArrayList<VehicleInstance>(vm.vehicles.size + 12)
-        shadowVehicles.addAll(vm.vehicles)
+        shadowVehiclesScratch.clear()
+        shadowVehiclesScratch.addAll(vm.vehicles)
         val trafficPool = gameManager.trafficManager.activeEntities
         for (i in trafficPool.indices) {
             val te = trafficPool[i]
             if (te.active && te.lodLevel.castsShadow) {
-                shadowVehicles.add(te.vehicle)
+                shadowVehiclesScratch.add(te.vehicle)
             }
         }
         val vehShadowStats = vehicleRenderer.renderVehicleShadows(
-            vehicles = shadowVehicles,
+            vehicles = shadowVehiclesScratch,
             focusPos = focusPos,
             shadowRadius = shadowRadius,
             lightSpaceMatrix = lightSpaceMatrix,
@@ -1265,16 +1361,42 @@ class InfinityRenderer(
         gfx: GraphicsConfig,
         shadowsActive: Boolean,
         lightEnv: LightingEnvironment,
-        outputLinear: Boolean
+        outputLinear: Boolean,
+        dtSec: Float
     ) {
-        ensureTrafficDriverAnimators()
-        // Advance shared bike pedaling & walk clips once per frame (zero per-vehicle skinning cost!)
-        maleBikeDriverAnim?.update(0.016f, groundAligned = false)
-        femaleBikeDriverAnim?.update(0.016f, groundAligned = false)
-        maleWalkDriverAnim?.update(0.016f, groundAligned = true)
-        femaleWalkDriverAnim?.update(0.016f, groundAligned = true)
-
         val pool = gameManager.trafficManager.activeEntities
+        var needMaleBike = false
+        var needFemaleBike = false
+        var needMaleWalk = false
+        var needFemaleWalk = false
+        var anyVisibleDriver = false
+
+        for (i in pool.indices) {
+            val te = pool[i]
+            if (!te.active || !te.visibleInFrustum || !te.lodLevel.renderSeatedDriver ||
+                te.driverPhase == NpcDriverPhase.NONE || te.vehicle.isOccupiedByPlayer
+            ) continue
+            val preset = te.driverPreset ?: continue
+            anyVisibleDriver = true
+            val isMale = preset.bodyPreset == BodyPreset.MALE
+            val walkingOutside = te.driverPhase == NpcDriverPhase.WALKING_AWAY ||
+                te.driverPhase == NpcDriverPhase.WALKING_TO_VEHICLE ||
+                te.driverPhase == NpcDriverPhase.OPENING_DOOR
+            if (walkingOutside) {
+                if (isMale) needMaleWalk = true else needFemaleWalk = true
+            } else if (te.vehicle.category.driveType == VehicleDriveType.BICYCLE) {
+                if (isMale) needMaleBike = true else needFemaleBike = true
+            }
+        }
+        if (!anyVisibleDriver) return
+
+        ensureTrafficDriverAnimators()
+        // Advance only the shared animators actually needed this frame using real dt
+        if (needMaleBike) maleBikeDriverAnim?.update(dtSec, groundAligned = false)
+        if (needFemaleBike) femaleBikeDriverAnim?.update(dtSec, groundAligned = false)
+        if (needMaleWalk) maleWalkDriverAnim?.update(dtSec, groundAligned = true)
+        if (needFemaleWalk) femaleWalkDriverAnim?.update(dtSec, groundAligned = true)
+
         var renderedDrivers = 0
         val maxDrivers = when (gfx.characterDetail) {
             QualityTier.LOW -> 4
@@ -1587,11 +1709,15 @@ class InfinityRenderer(
         GLES30.glUniform1f(waterFogStart, drawDist * 0.44f)
         GLES30.glUniform1f(waterFogEnd, drawDist * 1.04f)
 
+        val waterBounds = cachedWaterBounds ?: Array(regions.size) { idx ->
+            val reg = regions[idx]
+            AABB(reg.minX, reg.surfaceY - 0.5f, reg.minZ, reg.maxX, reg.surfaceY + 0.5f, reg.maxZ, reg.id)
+        }.also { cachedWaterBounds = it }
+
         waterMesh.bind()
         for (i in regions.indices) {
             val reg = regions[i]
-            val bounds = AABB(reg.minX, reg.surfaceY - 0.5f, reg.minZ, reg.maxX, reg.surfaceY + 0.5f, reg.maxZ, reg.id)
-            if (!frustum.intersectsAABB(bounds)) continue
+            if (!frustum.intersectsAABB(waterBounds[i])) continue
 
             val cx = (reg.minX + reg.maxX) * 0.5f
             val cz = (reg.minZ + reg.maxZ) * 0.5f
@@ -1631,6 +1757,7 @@ class InfinityRenderer(
     }
 
     fun releaseGpuResources() {
+        glResourcesReady = false
         gpuSectors.values.forEach { it.delete() }
         gpuSectors.clear()
         totalSectorGpuBytes = 0L
@@ -1656,11 +1783,13 @@ class InfinityRenderer(
     /**
      * Creates or resizes the offscreen scene FBO. When [wantHdr] is true, attempts RGBA16F
      * for true HDR bloom headroom and falls back cleanly to guaranteed ES 3.0 core RGBA8.
+     * Phase 3.3.4-R7: Enforces FBO resize cooldown for adaptive changes to prevent GPU FBO thrash.
      */
-    private fun ensureSceneFbo(renderScale: Float, wantHdr: Boolean) {
+    private fun ensureSceneFbo(renderScale: Float, wantHdr: Boolean, forceResize: Boolean = false) {
         val targetW = (screenWidth * renderScale).toInt().coerceAtLeast(320)
         val targetH = (screenHeight * renderScale).toInt().coerceAtLeast(180)
         if (sceneFbo != 0 && targetW == currentFboW && targetH == currentFboH && sceneFboHdr == wantHdr) return
+        if (sceneFbo != 0 && !performanceMonitor.canResizeFbo(forceUserChange = forceResize)) return
 
         deleteSceneFbo()
 
@@ -1727,7 +1856,7 @@ class InfinityRenderer(
 
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo[0])
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, tex[0], 0)
-        GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
+        GLES30.glDrawBuffers(1, glDrawNone, 0)
         GLES30.glReadBuffer(GLES30.GL_NONE)
 
         if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) {

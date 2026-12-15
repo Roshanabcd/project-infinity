@@ -388,6 +388,8 @@ class Phase23VehicleSystemTest {
 
         // 3. Progressive damage tiers -> ENGINE_DISABLED -> safe recovery
         val dmg = VehicleDamageSystem()
+        assertTrue("15 m/s truck collision should apply realistic vehicle-to-vehicle damage (hp=${sedan.health})", sedan.health < 100f)
+        dmg.repairVehicle(sedan)
         sedan.isOccupiedByPlayer = true
         assertEquals(VehicleDamageTier.PRISTINE, sedan.damageTier)
         dmg.applyImpact(sedan, 12f)

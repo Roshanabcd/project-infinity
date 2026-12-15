@@ -1,11 +1,13 @@
 package com.example.game.world
 
+import com.example.game.engine.PerformanceStabilitySpec
 import com.example.game.math.AABB
 import com.example.game.math.Vec3
 import com.example.game.settings.GraphicsQuality
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -61,6 +63,20 @@ class WorldStreamer(
     var pendingCpuSectorCount: Int = 0
         private set
 
+    val cachedCpuSectorCount: Int
+        get() = loadedCpuCache.size
+
+    // Phase 3.3.4-R7: Streaming hysteresis state to avoid scanning 36 sectors & allocating every frame
+    private var lastStreamX: Float = Float.NaN
+    private var lastStreamZ: Float = Float.NaN
+    private var lastStreamRadius: Float = -1f
+    private var lastStreamSpeedHigh: Boolean = false
+    private var lastActiveSectors: List<SectorId> = emptyList()
+    @Volatile
+    private var streamingDirty: Boolean = true
+    @Volatile
+    private var workerShutdown: Boolean = false
+
     init {
         for (sid in SectorId.ALL) {
             states[sid] = SectorStreamState.UNLOADED
@@ -112,18 +128,45 @@ class WorldStreamer(
         val unloadRadius = activeRadius + 75f
 
         val speed = sqrt(velocityXZ.x * velocityXZ.x + velocityXZ.z * velocityXZ.z)
+        val speedHigh = speed > 2.5f
+        val hysteresis = PerformanceStabilitySpec.STREAMING_MOVEMENT_HYSTERESIS_METERS
+        if (!streamingDirty &&
+            !speedHigh &&
+            !lastStreamSpeedHigh &&
+            pendingCpuSectorCount == 0 &&
+            lastStreamRadius == activeRadius &&
+            !lastStreamX.isNaN()
+        ) {
+            val dx = playerPos.x - lastStreamX
+            val dz = playerPos.z - lastStreamZ
+            if (dx * dx + dz * dz < hysteresis * hysteresis) {
+                var allStillValid = true
+                for (i in lastActiveSectors.indices) {
+                    if (states[lastActiveSectors[i]] == SectorStreamState.UNLOADED) {
+                        allStillValid = false
+                        break
+                    }
+                }
+                if (allStillValid) {
+                    return lastActiveSectors
+                }
+            }
+        }
+
         val lookaheadMeters = (speed * 2.4f).coerceIn(0f, 130f)
-        val leadX = if (speed > 2.5f) {
+        val leadX = if (speedHigh) {
             (playerPos.x + (velocityXZ.x / speed) * lookaheadMeters).coerceIn(-290f, 290f)
         } else {
             playerPos.x
         }
-        val leadZ = if (speed > 2.5f) {
+        val leadZ = if (speedHigh) {
             (playerPos.z + (velocityXZ.z / speed) * lookaheadMeters).coerceIn(-290f, 290f)
         } else {
             playerPos.z
         }
-        lastPredictiveLeadPoint = Vec3(leadX, playerPos.y, leadZ)
+        if (lastPredictiveLeadPoint.x != leadX || lastPredictiveLeadPoint.z != leadZ) {
+            lastPredictiveLeadPoint = Vec3(leadX, playerPos.y, leadZ)
+        }
         val leadPreloadRadius = if (speed > 5.0f) (activeRadius * 0.72f) else 0f
 
         val activeList = ArrayList<SectorId>(18)
@@ -137,16 +180,21 @@ class WorldStreamer(
 
             if (distPlayer <= activeRadius || distLead <= leadPreloadRadius) {
                 activeList.add(sid)
-                if (state == SectorStreamState.UNLOADED) {
+                if (state == SectorStreamState.UNLOADED && !workerShutdown) {
                     states[sid] = SectorStreamState.QUEUED_CPU
                     pending++
-                    worker.execute {
-                        if (states[sid] == SectorStreamState.QUEUED_CPU) {
-                            val built = buildSectorCpuData(sid)
-                            loadedCpuCache[sid] = built
-                            states[sid] = SectorStreamState.READY_FOR_GPU
-                            readyQueue.offer(built)
+                    try {
+                        worker.execute {
+                            if (states[sid] == SectorStreamState.QUEUED_CPU) {
+                                val built = buildSectorCpuData(sid)
+                                loadedCpuCache[sid] = built
+                                states[sid] = SectorStreamState.READY_FOR_GPU
+                                readyQueue.offer(built)
+                            }
                         }
+                    } catch (_: RejectedExecutionException) {
+                        states[sid] = SectorStreamState.UNLOADED
+                        pending--
                     }
                 } else if (state == SectorStreamState.QUEUED_CPU) {
                     pending++
@@ -162,6 +210,12 @@ class WorldStreamer(
             }
         }
 
+        lastStreamX = playerPos.x
+        lastStreamZ = playerPos.z
+        lastStreamRadius = activeRadius
+        lastStreamSpeedHigh = speedHigh
+        lastActiveSectors = activeList
+        streamingDirty = false
         activeSectorCount = activeList.size
         pendingCpuSectorCount = pending
         return activeList
@@ -175,13 +229,16 @@ class WorldStreamer(
         val built = buildSectorCpuData(sectorId)
         loadedCpuCache[sectorId] = built
         states[sectorId] = SectorStreamState.READY_FOR_GPU
+        streamingDirty = true
         return built
     }
 
     /**
      * Drains up to [maxPerFrame] ready CPU sector payloads for GL upload on the render thread.
+     * Zero-allocation fast path when queue is empty.
      */
     fun drainReadySectors(maxPerFrame: Int = 2): List<WorldSectorCpuData> {
+        if (readyQueue.isEmpty() || maxPerFrame <= 0) return emptyList()
         val result = ArrayList<WorldSectorCpuData>(maxPerFrame)
         while (result.size < maxPerFrame) {
             val next = readyQueue.poll() ?: break
@@ -193,13 +250,42 @@ class WorldStreamer(
         return result
     }
 
-    fun markSectorLoadedOnGpu(sectorId: SectorId) {
+    fun markSectorLoadedOnGpu(sectorId: SectorId, evictCpuCopy: Boolean = false) {
         if (states[sectorId] == SectorStreamState.READY_FOR_GPU || states[sectorId] == SectorStreamState.QUEUED_CPU) {
             states[sectorId] = SectorStreamState.LOADED_GPU
         }
+        if (evictCpuCopy) {
+            loadedCpuCache.remove(sectorId)
+        }
+    }
+
+    /**
+     * Phase 3.3.4-R7: Trims duplicated CPU-side vertex/index arrays for sectors already resident
+     * on the GPU (or all cached sectors under aggressive/critical memory pressure).
+     * If EGL context loss occurs later, [resetGpuStatesForContextLoss] rebuilds evicted sectors cleanly.
+     */
+    fun trimCpuCache(aggressive: Boolean = false): Int {
+        var evicted = 0
+        for (sid in SectorId.ALL) {
+            val st = states[sid]
+            if (aggressive) {
+                if (loadedCpuCache.remove(sid) != null) evicted++
+                if (st == SectorStreamState.READY_FOR_GPU) {
+                    states[sid] = SectorStreamState.UNLOADED
+                }
+            } else if (st == SectorStreamState.LOADED_GPU) {
+                if (loadedCpuCache.remove(sid) != null) evicted++
+            }
+        }
+        if (aggressive) {
+            readyQueue.clear()
+            streamingDirty = true
+        }
+        return evicted
     }
 
     fun drainEvictions(): List<SectorId> {
+        if (evictQueue.isEmpty()) return emptyList()
         val result = ArrayList<SectorId>()
         while (true) {
             val sid = evictQueue.poll() ?: break
@@ -227,9 +313,11 @@ class WorldStreamer(
                 }
             }
         }
+        streamingDirty = true
     }
 
     fun shutdown() {
+        workerShutdown = true
         worker.shutdownNow()
     }
 

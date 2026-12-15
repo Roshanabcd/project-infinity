@@ -1,6 +1,8 @@
 package com.example.game.npc
 
+import com.example.game.audio.FootSide
 import com.example.game.math.Vec3
+import com.example.game.physics.PedestrianImpactSeverity
 import com.example.game.player.AnimationState
 import com.example.game.world.DistrictId
 import com.example.game.world.SectorId
@@ -56,12 +58,18 @@ class NpcInstance(val poolSlot: Int) {
     var lastProgressZ: Float = 0f
     var stuckAccumulatorSec: Float = 0f
     var stuckRecoveryAttempts: Int = 0
+    var recoveryEscapeYawDeg: Float = 0f
+    var hasEscapeHeading: Boolean = false
 
-    // Reactions & interaction
+    // Reactions, impact physics & interaction
     var threatSourceX: Float = 0f
     var threatSourceZ: Float = 0f
     var reactionCooldownSec: Float = 0f
     var impactRecoveryTimerSec: Float = 0f
+    var knockbackVx: Float = 0f
+    var knockbackVz: Float = 0f
+    var lastImpactSeverity: PedestrianImpactSeverity = PedestrianImpactSeverity.NONE
+    var lastImpactSpeedMps: Float = 0f
     var memoryEventCooldownSec: Float = 0f
     var impactMemoryRecorded: Boolean = false
     var isInteractingWithPlayer: Boolean = false
@@ -78,6 +86,9 @@ class NpcInstance(val poolSlot: Int) {
     var animPhaseOffset: Float = 0f
     var animatorPoolIndex: Int = -1
     var footstepPending: Boolean = false
+    var footstepSide: FootSide = FootSide.LEFT
+    var offscreenStridePhase: Float = 0f
+    var lastFootstepAudioTimeSec: Float = -10f
 
     // LOD & visibility
     var lodLevel: NpcLodLevel = NpcLodLevel.MID_MEDIUM
@@ -155,11 +166,17 @@ class NpcInstance(val poolSlot: Int) {
         lastProgressZ = spawnPos.z
         stuckAccumulatorSec = 0f
         stuckRecoveryAttempts = 0
+        recoveryEscapeYawDeg = initialYawDeg
+        hasEscapeHeading = false
 
         threatSourceX = 0f
         threatSourceZ = 0f
         reactionCooldownSec = 0f
         impactRecoveryTimerSec = 0f
+        knockbackVx = 0f
+        knockbackVz = 0f
+        lastImpactSeverity = PedestrianImpactSeverity.NONE
+        lastImpactSpeedMps = 0f
         memoryEventCooldownSec = 0f
         impactMemoryRecorded = false
         isInteractingWithPlayer = false
@@ -175,6 +192,9 @@ class NpcInstance(val poolSlot: Int) {
         animPhaseOffset = nextRand01()
         animatorPoolIndex = -1
         footstepPending = false
+        footstepSide = FootSide.LEFT
+        offscreenStridePhase = animPhaseOffset
+        lastFootstepAudioTimeSec = -10f
 
         lodLevel = NpcLodLevel.MID_MEDIUM
         distanceToPlayer = 999f
@@ -211,11 +231,20 @@ class NpcInstance(val poolSlot: Int) {
         interactionTimerSec = 0f
         memoryEventCooldownSec = 0f
         impactMemoryRecorded = false
+        knockbackVx = 0f
+        knockbackVz = 0f
+        lastImpactSeverity = PedestrianImpactSeverity.NONE
+        lastImpactSpeedMps = 0f
+        hasEscapeHeading = false
         interactionGesture = DialogueGesture.WAVE
         emotionState.reset(0, NpcPersonalityTraits.NEUTRAL)
         active = false
         npcId = -1
         animatorPoolIndex = -1
+        footstepPending = false
+        footstepSide = FootSide.LEFT
+        offscreenStridePhase = 0f
+        lastFootstepAudioTimeSec = -10f
     }
 
     /**

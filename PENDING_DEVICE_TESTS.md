@@ -1,20 +1,20 @@
 # Project Infinity: Open World — Pending Physical-Device Acceptance Tests (`PENDING_DEVICE_TESTS.md`)
 
-> **Target Test Hardware:** Motorola Edge 60 Fusion (Physical Android Device — Owner Verification)  
+> **Target Test Hardware:** Realme 12X 5G (Physical Android Device — Owner Verification)  
 > **Current APK Under Test:** `app/build/outputs/apk/debug/app-debug.apk`  
-> **Version:** `versionName = "3.3.4-O1"` (`versionCode = 12`, `BUILD_REVISION = "PHASE-3.3.4-O1"`)  
+> **Version:** `versionName = "3.3.4-R7"` (`versionCode = 20`, `BUILD_REVISION = "PHASE-3.3.4-R7"`)  
 > **Application ID:** `com.aistudio.projectinfinity.vqxkrm`  
-> **APK Size:** `20,284,912 bytes` (`19.35 MiB`)  
-> **SHA-256:** `de03d3e3224d1f2211935e92aec78183debedcb4ffdfe6cd5848d2c260a6c3fc`  
-> **Governance Status:** **Phase 2.3** (`OWNER VERIFICATION REQUIRED`) + **Phase 2.4** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.3** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-O1** (`AUTOMATED TESTS PASS — OWNER VERIFICATION REQUIRED`). **Phases 3.3.5+, 3.4, and 4+ are STRICTLY LOCKED** until authorized by the Project Owner.
+> **APK Size:** `20,917,663 bytes` (`19.95 MiB`)  
+> **SHA-256:** `7cdd2466f21f498a32b903c0e187ab47d3b9840ab84e3f43ffc87f1fc88184a3`  
+> **Governance Status:** **Phase 2.3** (`OWNER VERIFICATION REQUIRED`) + **Phase 2.4** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.3** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-O1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-O2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R1** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R2** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R3** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R4** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R5** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R6** (`OWNER VERIFICATION REQUIRED`) + **Phase 3.3.4-R7** (`AUTOMATED TESTS PASS — OWNER VERIFICATION REQUIRED`; **95 total pending checkpoints**). **Phases 3.3.5+, 3.4, 4+, and additional repository integration tracks (`REPOSITORY_INTEGRATION_TRACKER.md`) are STRICTLY LOCKED** until authorized in order.
 
 ---
 
 ## Part 1 — Preserved Outstanding Phase 2.3 Physical-Device Acceptance Tests
 
-Because Phases 2.4, 3.1, and 3.2 were authorized before physical-device testing of Phase 2.3 could be performed, **every Phase 2.3 hardware test below remains mandatory and unverified** until signed off on Motorola Edge 60 Fusion:
+Because Phases 2.4, 3.1, and 3.2 were authorized before physical-device testing of Phase 2.3 could be performed, **every Phase 2.3 hardware test below remains mandatory and unverified** until signed off on Realme 12X 5G:
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P23-01** | 8 Vehicle Models & Spawns | Explore Sunset District starter fleet (Sports Car, Motorcycle, Bicycle near spawn) and drive across all 8 districts to inspect all 8 categories (Sports Car, Luxury Sedan, Hatchback, SUV, Pickup, Delivery Van, Motorcycle, Bicycle). | All 8 vehicles render intact with distinct silhouettes, wheels grounded cleanly, zero stretched/exploding triangles, zero overlapping vehicles, and zero water traps. | `OWNER VERIFICATION REQUIRED` |
 | **P23-02** | Entry/Exit & Speed Guard | Walk within 4.6m of a vehicle, tap Enter, accelerate above 20 km/h, tap Exit, then brake below 18 km/h and tap Exit. | Door swings open on entry; high-speed exit is blocked safely; low-speed exit places player cleanly on the road/sidewalk beside the vehicle with zero clipping into walls. | `OWNER VERIFICATION REQUIRED` |
@@ -31,9 +31,9 @@ Because Phases 2.4, 3.1, and 3.2 were authorized before physical-device testing 
 
 ## Part 2 — Preserved Outstanding Phase 2.4 Physical-Device Acceptance Tests (Graphics, Environments, Animations & Scalability)
 
-Because Phases 3.1 and 3.2 were authorized before physical-device testing of Phase 2.4 could be performed, **every Phase 2.4 hardware test below remains mandatory and unverified** until signed off on Motorola Edge 60 Fusion:
+Because Phases 3.1 and 3.2 were authorized before physical-device testing of Phase 2.4 could be performed, **every Phase 2.4 hardware test below remains mandatory and unverified** until signed off on Realme 12X 5G:
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P24-01** | Linear PBR, Normal Maps & Reflections | Compare building facades, asphalt roads, glass towers, and metallic car paint across Sunset District and Downtown Financial on **Medium**, **High**, and **Ultra** presets. | Visible micro-surface relief from normal maps (bricks, asphalt, stone, wood), crisp Fresnel reflections on glass/clear-coat paint, warm golden-hour sunset lighting, and zero GLSL shader-link crashes. | `OWNER VERIFICATION REQUIRED` |
 | **P24-02** | Stabilized Shadows & Dynamic Lights | Walk and drive steadily across Sunset/Downtown on **Medium (512px)**, **High (1024px PCF)**, and **Ultra (2048px PCF)**; toggle vehicle headlights ON/OFF. | Shadow edges stay stable without noticeable texel shimmering during movement; PCF shadows soften cleanly on High/Ultra; vehicle headlights project a visible forward beam onto asphalt and facades. | `OWNER VERIFICATION REQUIRED` |
@@ -50,9 +50,9 @@ Because Phases 3.1 and 3.2 were authorized before physical-device testing of Pha
 
 ## Part 3 — Preserved Outstanding Phase 3.1 Physical-Device Acceptance Tests (Intelligent NPCs, Pedestrians & Living City Population)
 
-Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 could be performed, **every Phase 3.1 hardware test below remains mandatory and unverified** until signed off on Motorola Edge 60 Fusion:
+Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 could be performed, **every Phase 3.1 hardware test below remains mandatory and unverified** until signed off on Realme 12X 5G:
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P31-01** | Pedestrian Rendering & Visual Diversity | Walk through Sunset Boulevard, Downtown Financial, and Coastal Beachfront observing close-up and mid-range pedestrians across Male and Female models. | Distinct clothing palettes, skin tones, heights, builds, and lightweight accessories (backpacks, briefcases, totes, coffee cups, smartphones) render cleanly via shared GLB caches with zero stretched triangles, zero floating feet, and zero T-poses. | `OWNER VERIFICATION REQUIRED` |
 | **P31-02** | District-Authentic Living Populations | Drive or walk across all 8 districts (Downtown, Sunset, Residential, Coastal Waterfront, Marina, Commercial, Industrial, Pinecrest Countryside) observing pedestrian types and density. | Business commuters dominate Downtown, beachgoers/joggers/tourists populate Waterfront/Marina, workers appear in Industrial, and sparse hikers/locals roam Countryside—streaming smoothly as sectors load and unload without popping directly in front of the camera. | `OWNER VERIFICATION REQUIRED` |
@@ -63,13 +63,13 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 | **P31-07** | Non-Graphic Vehicle-Pedestrian Impact & Recovery | Gently bump a pedestrian at low speed with a vehicle and observe the reaction and aftermath. | Stable stumble/knockback and clean recovery (`RECOVER_IMPACT` -> cautious retreat to sidewalk) with zero graphic violence, zero NaN physics explosions, and zero stuck Ragdoll/underground glitches. | `OWNER VERIFICATION REQUIRED` |
 | **P31-08** | Contextual Interaction & Landmark Directions | Approach a calm pedestrian on foot within ~3.2m, tap the **Talk** button (or press `T`), tap **Greet** and **Directions**, then walk >6m away. | Contextual `Talk` prompt appears only on foot near calm NPCs; pedestrian turns toward player with head look-at; `Greet` triggers wave + friendly line; `Directions` gives accurate real bearing & distance to a city landmark; walking away or pressing Back/Esc cleanly closes dialogue. | `OWNER VERIFICATION REQUIRED` |
 | **P31-09** | NPC Settings v6, Audio & Developer Overlay | Open **Settings -> Living City & NPC Population**, test **Density** (`Low/Medium/High/Ultra`), **Detail**, **Animation Quality**, **Shadows**, **Ambient Audio**, **Adaptive Density**, and toggle **NPC Diagnostics Overlay**; restart app. | Population count and animation/shadow fidelity respond immediately; subtle city murmur/footstep/greeting audio respects volume & mute controls; diagnostics overlay (and minimap NPC dots) stay hidden by default and only appear when enabled; all v6 settings persist across restart. | `OWNER VERIFICATION REQUIRED` |
-| **P31-10** | Motorola Edge 60 Fusion FPS, LOD & Thermal Soak | Enable **Performance Overlay** and explore Downtown & Sunset on `Medium` and `High` presets (both on-foot and driving) for 10+ minutes with NPCs active. | Smooth NEAR/MID/FAR LOD transitions without jarring pop-in, Adaptive Density gracefully trims population if FPS dips without mutating saved preferences, zero OOM/ANR crashes, and zero regression to Phase 1–2.4 systems. | `OWNER VERIFICATION REQUIRED` |
+| **P31-10** | Realme 12X 5G FPS, LOD & Thermal Soak | Enable **Performance Overlay** and explore Downtown & Sunset on `Medium` and `High` presets (both on-foot and driving) for 10+ minutes with NPCs active. | Smooth NEAR/MID/FAR LOD transitions without jarring pop-in, Adaptive Density gracefully trims population if FPS dips without mutating saved preferences, zero OOM/ANR crashes, and zero regression to Phase 1–2.4 systems. | `OWNER VERIFICATION REQUIRED` |
 
 ---
 
 ## Part 4 — Phase 3.2 Physical-Device Acceptance Tests (Autonomous Vehicles, Intelligent Traffic & Realistic Road Simulation)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P32-01** | Autonomous Lane Following & 8 Vehicle Types | Stand on Sunset Boulevard, Downtown avenues, Transit Highway, and Industrial routes observing live autonomous traffic across all 8 vehicle categories (Sports Car, Luxury Sedan, Hatchback, SUV, Pickup, Delivery Van, Motorcycle, Bicycle). | Vehicles stay centered in right-hand directional lanes, steer smoothly along straight roads, bridges, and hills with grounded spinning wheels, zero hovering/sinking, zero overlapping spawns, and zero ocean/building clipping. | `OWNER VERIFICATION REQUIRED` |
 | **P32-02** | Authoritative Traffic Signals & Pedestrian Sync | Watch a 4-way signalized Downtown or Sunset intersection through 2+ full NS/EW cycles (Green -> Yellow -> All-Red clearance -> opposite Green). | Approaching cars decelerate smoothly and stop cleanly behind the stop line on Red/Yellow with glowing brake lights; perpendicular axes NEVER show simultaneous Green; 3D traffic light bulbs and crossing pedestrians stay strictly synced with vehicle stops/starts. | `OWNER VERIFICATION REQUIRED` |
@@ -80,13 +80,13 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 | **P32-07** | Minor Traffic Collisions, Hazards & Recovery | Lightly sideswipe or bump an autonomous vehicle while driving and observe its reaction over 10+ seconds. | Realistic non-violent collision impulse with hazard flashers activating, brief incident pause, realistic damage tier/smoke on heavy impact, and smooth recovery or stuck-vehicle rerouting without physics explosions. | `OWNER VERIFICATION REQUIRED` |
 | **P32-08** | Live Congestion Map, Incident Alerts & GPS Rerouting | Enable **Map Congestion Overlay**, open the **World Map** and watch the **Minimap** while traffic builds up or after an incident; set a distant GPS waypoint across Downtown. | Live green/amber/red road congestion bands, moving traffic blips, and incident alerts display cleanly on both maps; GPS routing dynamically adapts around congested or incident-blocked road segments. | `OWNER VERIFICATION REQUIRED` |
 | **P32-09** | Traffic Settings v7, Spatial Audio & Dev Overlay | Open **Settings -> Autonomous Traffic**, test **Traffic Density** (`Low/Medium/High/Ultra`), **Adaptive Density**, **Traffic Audio**, **Map Congestion Overlay**, and **Traffic Diagnostics Overlay**; listen to passing traffic audio and restart app. | Traffic population responds cleanly to density tiers; subtle distance-attenuated engine pass-by & polite horn audio respects volume/mute controls; developer traffic diagnostics & signal/vector map overlays stay hidden unless enabled; all v7 settings survive restart. | `OWNER VERIFICATION REQUIRED` |
-| **P32-10** | Motorola Edge 60 Fusion Combined Living-City FPS & Thermal Soak | Enable **Performance Overlay** and explore Downtown, Sunset, and Highway on `Medium` and `High` presets with BOTH pedestrians and autonomous traffic active for 10+ minutes. | Smooth 4-tier traffic LOD (`NEAR`/`MID`/`FAR`/`CULLED`) without harsh pop-in, Adaptive Performance gracefully trims traffic & NPC budgets if FPS dips without mutating saved settings, zero OOM/ANR crashes, and zero regression to Phase 1–3.1 systems. | `OWNER VERIFICATION REQUIRED` |
+| **P32-10** | Realme 12X 5G Combined Living-City FPS & Thermal Soak | Enable **Performance Overlay** and explore Downtown, Sunset, and Highway on `Medium` and `High` presets with BOTH pedestrians and autonomous traffic active for 10+ minutes. | Smooth 4-tier traffic LOD (`NEAR`/`MID`/`FAR`/`CULLED`) without harsh pop-in, Adaptive Performance gracefully trims traffic & NPC budgets if FPS dips without mutating saved settings, zero OOM/ANR crashes, and zero regression to Phase 1–3.1 systems. | `OWNER VERIFICATION REQUIRED` |
 
 ---
 
 ## Part 5 — Phase 3.3.1 Physical-Device Acceptance Tests (NPC Identity & Personality Foundation)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P331-01** | Unique District Identities & Local Residents | Walk through Sunset District, Downtown Financial, Industrial District, and Coastal Waterfront approaching multiple pedestrians to inspect proximity prompts and dialogue cards. | Every active pedestrian has a unique full name, district-appropriate occupation, and background; local persistent residents display the amber `LOCAL` badge (e.g., *Maya Solis* in Sunset, *Julian Vance* in Downtown). | `OWNER VERIFICATION REQUIRED` |
 | **P331-02** | Personality-Driven Behavior & Reactions | Observe calm/patient pedestrians versus brisk/impatient/blunt ones at crosswalks, benches, when sprinting close past them, and when honking a vehicle horn nearby. | Impatient pedestrians walk brisker and check watches at red lights; friendly NPCs wave warmly when walking past; confident NPCs turn steadily toward moderate-range horns while timid ones hurry away; assertive NPCs keep wider personal space non-violently. | `OWNER VERIFICATION REQUIRED` |
@@ -98,7 +98,7 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 
 ## Part 6 — Phase 3.3.2 Physical-Device Acceptance Tests (Interactive NPC Conversations)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P332-01** | Contextual Talk & Mobile Branching UI | Walk within ~3.2m of a calm pedestrian on foot, tap the **Talk** pill, and inspect the bottom-center conversation card across 3+ turns. | Card stays compact at bottom-center without blocking the conversing NPC's face or left/right touch controls; shows Name, `LOCAL` badge (when applicable), Occupation · District, live Mood & Temperament chip, player-choice echo, and cleanly tappable `>=48dp` branching response buttons. | `OWNER VERIFICATION REQUIRED` |
 | **P332-02** | Multi-Turn Branching & Multi-Landmark Directions | Branch through **Introduction -> Occupation -> Follow-up -> Landmark Directions**, then tap an alternate landmark response and finally choose a **Farewell** option. | Every choice produces distinct, non-repetitive dialogue; Landmark Directions give accurate bearing & distance for multiple real city landmarks; Farewell plays a natural parting line and dismisses cleanly (either on `End Conversation` tap or automatically after ~2.8s). | `OWNER VERIFICATION REQUIRED` |
@@ -110,7 +110,7 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 
 ## Part 7 — Phase 3.3.3 Physical-Device Acceptance Tests (NPC Emotions, Expressions & Gestures)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P333-01** | Natural Blinking & Eye Contact | Stand close (~1.8–2.5m) in front of both a Male and Female NPC during conversation and while standing nearby for 15+ seconds, orbiting the camera slowly left and right. | Eyelids blink smoothly at natural randomized intervals (~2.5–5.5s) in matching skin tone without artifacts; irises and head smoothly track the player for eye contact with subtle organic glances away on shy/cautious NPCs. | `OWNER VERIFICATION REQUIRED` |
 | **P333-02** | Facial Expressions Across 6 Emotions | Trigger happy warm chats, brusque/impatient exchanges, horn startles, oncoming-vehicle fear, surprised reactions, and quiet downcast/red-light moments on nearby NPCs. | Clearly legible, distortion-free facial changes (smiling mouth & relaxed brows for Happiness, furrowed brows for Anger, wide eyes & open mouth for Surprise/Fear, upturned inner brows & downturned mouth for Sadness, smooth return to Neutral) with zero GLSL shader errors. | `OWNER VERIFICATION REQUIRED` |
@@ -122,7 +122,7 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 
 ## Part 8 — Phase 3.3.4 Physical-Device Acceptance Tests (NPC Memory & Relationships)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P334-01** | Returning NPC Recognition & Topic Continuity | Talk to a local resident (e.g., *Maya Solis* in Sunset District), complete Introduction -> Occupation -> Warm Follow-up -> Farewell, walk away briefly, then approach and talk again. | Proximity `Talk` pill displays recognized relationship tier (`Acquaintance`/`Friendly`); dialogue card shows relationship badge + compact memory cue (`Met before` / `Spoke 2×`), warm returning opening line recalling past topics, and skips repeating the first-time stranger introduction. | `OWNER VERIFICATION REQUIRED` |
 | **P334-02** | Personality-Dependent Relationship Progression | Compare warm/empathetic replies vs direct/concise replies on both a warm resident (*Maya Solis*) and a blunt resident (*Julian Vance* or *Sergei Volkov*) over 2–3 chats. | Warm resident warms quickly (`Friendly` -> `Trusted Ally`) from empathetic banter with happy greeting waves; blunt resident respects direct, concise replies without turning hostile and loses patience faster on repeated chatter. | `OWNER VERIFICATION REQUIRED` |
@@ -134,19 +134,107 @@ Because Phase 3.2 was authorized before physical-device testing of Phase 3.1 cou
 
 ## Part 9 — Phase 3.3.4-O1 Physical-Device Acceptance Tests (MeshOptimizer Offline Static Environment GLB)
 
-| ID | Category | Test Procedure on Motorola Edge 60 Fusion | Expected Result | Status |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
 |---|---|---|---|---|
 | **P334O1-01** | Optimized Fountain Visual, Material & Texture Parity | Walk into **Infinity Park** (`-40, -40`) in Sunset District and orbit around the Monumental Stone Fountain (`env_infinity_fountain.glb`) at close range on `Medium` and `High` presets. | Carved travertine stone basin/bowls, patinated bronze spire/spouts, turquoise water basins, and animated top water spray render cleanly with crisp textures, proper lighting/shadows, zero inside-out faces, zero gaps, and zero stretched triangles. | `OWNER VERIFICATION REQUIRED` |
 | **P334O1-02** | LOD Transition, Shadow Casting & Collision Preservation | Walk up to the fountain rim to verify solid collision, then move beyond ~85m away and back while observing LOD1 transition and directional shadows. | Player and NPCs collide cleanly with the fountain perimeter without clipping into the basin; LOD0 <-> LOD1 distance transition and shadow map proxy behave smoothly with zero pop/flicker or EGL context-loss artifacts. | `OWNER VERIFICATION REQUIRED` |
-| **P334O1-03** | Zero Regression to Skeletal Characters & Frame-Time Measurement | Inspect Male & Female player/NPC characters nearby and log actual measured FPS in Part 10 while exploring Infinity Park and Sunset District. | Skeletal character skinning, facial expressions, vehicles, saves, and offline behavior remain 100% unchanged; owner records real on-device FPS measurements. | `OWNER VERIFICATION REQUIRED` |
+| **P334O1-03** | Zero Regression to Skeletal Characters & Frame-Time Measurement | Inspect Male & Female player/NPC characters nearby and log actual measured FPS in Part 11 while exploring Infinity Park and Sunset District. | Skeletal character skinning, facial expressions, vehicles, saves, and offline behavior remain 100% unchanged; owner records real on-device FPS measurements. | `OWNER VERIFICATION REQUIRED` |
 
 ---
 
-## Part 10 — Owner Motorola Edge 60 Fusion Benchmark Log *(To Be Filled on Physical Device)*
+## Part 10 — Phase 3.3.4-O2 Physical-Device Acceptance Tests (MeshOptimizer Sports Car GLB)
 
-| Graphics Preset | NPC Density | Traffic Density | Adaptive Performance | Target FPS Cap | Measured Avg FPS (On-Foot) | Measured Avg FPS (Driving) | Notes / Visual Observations |
-|---|---|---|---|---|---|---|---|
-| **Low** | Low | Low | On / Off | 60 FPS | *Pending Device Test* | *Pending Device Test* | |
-| **Medium** | Medium | Medium | On | 60 FPS | *Pending Device Test* | *Pending Device Test* | |
-| **High** | High | High | On | 45 / 60 FPS | *Pending Device Test* | *Pending Device Test* | |
-| **Ultra** | Ultra | Ultra | On | 30 / 45 FPS | *Pending Device Test* | *Pending Device Test* | |
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334O2-01** | Sports Car Visual, Material & Texture Parity | Inspect the starter **Veloce Apex GT** Sports Car (`vehicle_sports_car.glb`) parked in Sunset District and in live autonomous traffic on `Medium` and `High` presets from all angles (plus distant LOD1 transition and shadow casting). | Sculpted bodywork, metallic paint flake texture, chrome trim, tires/rims, glass, and head/brake/reverse/turn lamps render identically to prior baseline with zero inverted faces, zero seams, and zero stretched triangles. | `OWNER VERIFICATION REQUIRED` |
+| **P334O2-02** | Wheel Rotation, Door Animation & Cockpit Alignment | Enter the **Veloce Apex GT** Sports Car, watch the driver door swing open/close, drive & steer through corners in `Chase` and `Cockpit` cameras, and rev the engine. | All 4 wheels spin and front wheels steer cleanly centered on their hubs without wobble; driver door swings cleanly from its hinge; cockpit dashboard, RPM-backlit gauges, seats, mirror, and rotating steering wheel align accurately with zero clipping. | `OWNER VERIFICATION REQUIRED` |
+| **P334O2-03** | Garage Customization, Physics & Zero Regression to Other Models | Customize the Sports Car's paint color, rim finish, and headlights in the Garage, collide gently to verify boundaries, inspect other vehicles & characters nearby, and log measured FPS in Part 11. | Paint/rim/headlight customization and physics/collisions behave identically; the other 7 vehicle models, Male/Female characters, and static fountain remain completely unchanged; owner records real on-device FPS measurements. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 11 — Phase 3.3.4-R1 Physical-Device Acceptance Tests (Player-to-Vehicle Collision Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R1-01** | Parked Sedans, SUVs & All 8 Models (Walk/Sprint/Crouch) | Approach parked **Luxury Sedans**, **SUVs**, **Sports Cars**, **Hatchbacks**, **Pickups**, **Delivery Vans**, **Motorcycles**, and **Bicycles** (including angled/rotated parked vehicles) and walk, sprint, and crouch directly into their doors, fenders, and front/rear bumpers. | Solid hull contact stops and smoothly slides the player around every vehicle with zero interior penetration, zero bumper clipping, and zero tunneling even at full sprint. | `OWNER VERIFICATION REQUIRED` |
+| **P334R1-02** | Jumping Behavior (Tall vs Lower Vehicles) | Sprint-jump directly into the side and front/rear of a parked **SUV**, **Pickup Truck**, and **Delivery Van**, then jump up onto a **Sports Car** or **Luxury Sedan**. | Tall vehicles (`SUV`, `Pickup`, `Van`) block horizontally throughout the entire jump arc with zero cabin clipping; lower vehicles block below roof height and allow standing solidly on top of the roof without falling inside. | `OWNER VERIFICATION REQUIRED` |
+| **P334R1-03** | Intentional Entry, Multi-Vehicle Exit & Save Safety | Walk flush up to each vehicle's collision boundary, tap **Enter**, drive/park closely beside another vehicle, tap **Exit**, and also load an existing on-foot save. | `Enter` prompt activates reliably right against the vehicle boundary; entry door animation plays smoothly; exiting places the player cleanly outside both the exited vehicle and any adjacent parked/traffic vehicle; loaded saves never trap the player inside a vehicle. | `OWNER VERIFICATION REQUIRED` |
+| **P334R1-04** | Autonomous Traffic & MeshOptimizer Preservation | Stand on a crosswalk or curb as autonomous traffic vehicles stop/pass nearby and inspect the MeshOptimizer-optimized Sports Car (`vehicle_sports_car.glb`) & Infinity Park fountain (`env_infinity_fountain.glb`). | Stopped/passing traffic vehicles also block on-foot penetration; Sports Car, fountain, saves, and gameplay remain regression-free. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 12 — Phase 3.3.4-R2 Physical-Device Acceptance Tests (Motorcycle Physics & Handling Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R2-01** | Progressive Launch & Acceleration (`0 -> 47 km/h` Fix) | Mount the starter *Strada Volt 900* motorcycle in Sunset District on flat asphalt, tap throttle briefly for low-speed positioning, then hold full throttle from standstill while watching the HUD speedometer (`0 -> 47 km/h`, `0 -> 100 km/h`, highway top speed). | Gentle initial throttle response without sudden lurch; `0 -> 47 km/h` takes roughly `~2.0–2.5 s` (strictly resolving the prior `0.95 s` launch defect), `0 -> 100 km/h` builds smoothly through Gears 1–4 (`~5 s`), and highway top speed settles calmly near `~155–162 km/h`. | `OWNER VERIFICATION REQUIRED` |
+| **P334R2-02** | Speed-Dependent Steering & Turn Stability | Perform tight U-turns at `10–20 km/h`, city corners at `45–60 km/h`, and sweeping highway lane changes at `110–150 km/h` across touch Buttons, Virtual Wheel, Joystick, and Tilt controls. | Agile tight turning at low speed, calm controllable cornering at city speed without spinout, rock-steady high-speed lane changes, and crisp self-centering when steering is released. | `OWNER VERIFICATION REQUIRED` |
+| **P334R2-03** | Centripetal Leaning, Balance & Visual Alignment | Observe the motorcycle and rider in `Chase` and `Close Chase` cameras at standstill, leaning left/right through corners, and straightening out onto avenues. | Bike stays upright at standstill, leans smoothly inward into corners proportionally to speed without wobble or overshoot, rider IK tracks the lean naturally, and turn indicators blink cleanly during turns. | `OWNER VERIFICATION REQUIRED` |
+| **P334R2-04** | Braking, Engine Braking, Surface Traction & Preservation | Brake hard from `60 km/h` to `0`, release throttle at `60 km/h` to feel engine braking, compare asphalt vs Coastal beach sand traction, verify `MOTORCYCLE_TWIN` engine audio, and confirm Phase 3.3.4-R1 parked-vehicle collisions & other 7 vehicles remain unaffected. | Smooth, predictable `60 -> 0` stopping without instant brick-wall lockup or unintended reverse jump, natural off-throttle deceleration, reduced grip on sand, crisp twin-cylinder audio pitch, and zero regressions to collisions, saves, or other vehicles. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 13 — Phase 3.3.4-R3 Physical-Device Acceptance Tests (Vehicle-to-Vehicle Collision Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R3-01** | Accurate Bumper & Side Boundaries Across All 8 Categories | Drive **Luxury Sedans**, **SUVs**, **Sports Cars**, **Hatchbacks**, **Pickups**, **Delivery Vans**, **Motorcycles**, and **Bicycles** slowly (`10–20 km/h`) into the front/rear bumpers and broadside doors of parked vehicles. | Solid bumper-to-bumper and door-to-bumper contact stops vehicles cleanly with zero hood/trunk overlap, zero rubbery bounce, and zero damage on gentle parking taps (`< 11 km/h`). | `OWNER VERIFICATION REQUIRED` |
+| **P334R3-02** | Mass & Direction Impact Response (Head-On, T-Bone, Sideswipe) | Test (a) heavy **Delivery Van** or **Pickup** hitting a parked **Compact Hatchback** at `~50 km/h`, (b) **Motorcycle** hitting a parked **Delivery Van**, (c) off-center **T-bone** impact, and (d) parallel **sideswipe** scrape along a parked or traffic car. | Heavy van shoves the hatchback firmly while retaining strong forward momentum; motorcycle stops sharply against the heavy van; T-bone imparts smooth bounded deflection without wild spinning; sideswipe scrapes past smoothly while keeping forward motion and taking reduced damage. | `OWNER VERIFICATION REQUIRED` |
+| **P334R3-03** | High-Speed Anti-Tunneling & Parked Chain Collisions | Drive the **Sports Car** at high highway speed (`> 140 km/h`) directly into a parked **Bicycle** / **Motorcycle** and also into a line of 2 adjacent parked cars. | Zero tunneling through narrow two-wheelers even during busy frames; no vehicle explosions or NaN freezes; chain collision pushes the second parked car cleanly with realistic braking slide and vehicle damage. | `OWNER VERIFICATION REQUIRED` |
+| **P334R3-04** | Autonomous Traffic Collisions & Full System Preservation | Collide head-on and at intersections (during Bezier turns) with live autonomous traffic vehicles, listen for collision audio, observe hazard lights/incident pause, and confirm Phase 3.3.4-R1 on-foot collision, Phase 3.3.4-R2 motorcycle handling, saves, and MeshOptimizer GLBs remain intact. | Traffic vehicles separate cleanly without clipping back onto lane rails into the player car, sustain damage, activate hazard lights, pause cleanly, and play collision audio; no regressions to prior phases. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 14 — Phase 3.3.4-R4 Physical-Device Acceptance Tests (NPC & Pedestrian Collision Physics Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R4-01** | Player-to-NPC Collision (Walk, Sprint, Crouch, Seated & Conversing) | Walk, sprint, and crouch directly into standing, walking, bench-seated, and conversing pedestrians across Sunset District and Downtown. | Player stops and slides smoothly around every pedestrian with zero character overlap; bench-seated and conversing NPCs stay firmly anchored without clipping into benches or breaking dialogue. | `OWNER VERIFICATION REQUIRED` |
+| **P334R4-02** | Crowded NPC-to-NPC Separation & Solid Building/Vehicle Boundaries | Observe busy sidewalks, crosswalk queues, and parked cars along Sunset Boulevard and Downtown avenues (including pedestrians walking near parked SUVs, vans, and building corners). | Pedestrians never overlap inside each other in crowds, smoothly steer around parked cars and corners, never pass through vehicles, buildings, walls, or ocean water, and recover cleanly if temporarily boxed in. | `OWNER VERIFICATION REQUIRED` |
+| **P334R4-03** | Speed- & Direction-Dependent Vehicle-to-NPC Impacts & Anti-Tunneling | Test (a) slow glancing brush (`~5 km/h`), (b) low-speed bump (`~15 km/h`), and (c) moderate/fast vehicle impact (`~50–100+ km/h`) near pedestrians, including near building walls. | Glancing brush triggers step-back/look without stumble; faster strikes impart realistic directional knockback with smooth grounded slide deceleration and recovery; zero vehicle tunneling through pedestrians; vehicles never shove pedestrians inside building walls. | `OWNER VERIFICATION REQUIRED` |
+| **P334R4-04** | Crowded Mobile Performance & Full Preservation | Enable **Performance Overlay** and **NPC Diagnostics Overlay** in busy Downtown & Sunset plazas on `Medium` and `High`, then verify conversations, emotions, memory persistence, motorcycle handling, vehicle-to-vehicle crashes, saves, and MeshOptimizer GLBs. | Smooth crowded frame pacing without stutters, zero physics explosions or NaN glitches, and zero regressions to Phases 1–3.3.4-R3. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 15 — Phase 3.3.4-R5 Physical-Device Acceptance Tests (Vehicle Engine Status & Recovery Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R5-01** | Non-Contradictory Engine Status, Ignition & Failure Across All 8 Categories | Crash motorized vehicles (Sports Car, Luxury Sedan, SUV, Motorcycle, etc.) until health drops below the failure threshold (`8%`–`14%`), exit and re-enter the disabled vehicle, toggle the new **Ignition** button on both healthy and disabled vehicles, and also ride the **Bicycle** (`Pedal Drive`). | Dashboard badge, health bar (`CRITICAL DAMAGE`), status banner, and nearby on-foot prompt (`ENGINE DISABLED · X%`) stay 100% synchronized — **never** displaying `"Engine On"` alongside `"Engine Disabled"`. On failure, hazards turn on automatically, RPM drops to `0`, and engine stall SFX plays. Bicycle always displays `PEDAL DRIVE` and never disables. | `OWNER VERIFICATION REQUIRED` |
+| **P334R5-02** | Disabled & Engine-Off Drive Lockout + Audio Synchronization | While seated in (a) an `ENGINE DISABLED` vehicle and (b) a healthy vehicle with **Ignition** toggled `OFF`, hold the accelerator (`DEAD` / `OFF`) and reverse pedals, test brakes while coasting, and toggle mute/pause/resume. | Neither disabled nor engine-off motorized vehicles accelerate forward or reverse; brakes still stop a rolling chassis; engine loop stops immediately on failure/shutdown/mute/pause and does **not** falsely restart on resume for disabled/off cars; pressing throttle while disabled plays dry starter-fail feedback without audio spam. | `OWNER VERIFICATION REQUIRED` |
+| **P334R5-03** | Roadside Recovery & Apex Auto Garage Full Repair | From a disabled or tightly wedged vehicle parked beside another car, tap **Recover** (`Refresh` button), then drive to a Garage bay, customize paint/rims, damage the vehicle again, and test **Repair Vehicle (100%)** vs **Repair & Reset Stock**. | Roadside recovery relocates clear of nearby vehicles/walls, uprights chassis, restores health to `55%`, clears hazards, restarts the engine + audio loop, and restores normal driving acceleration. Garage **Repair Vehicle (100%)** restores `100%` (`PRISTINE`) while keeping custom paint/rims; **Repair & Reset Stock** restores `100%` and factory appearance. | `OWNER VERIFICATION REQUIRED` |
+| **P334R5-04** | Save/Load Persistence & Prior Repair Preservation | Save the game while (a) seated inside a disabled vehicle and (b) beside a damaged parked vehicle, force-close/relaunch the app, tap **Continue Game**, and also verify Phase 3.3.4-R1–R4 collision/motorcycle behavior and MeshOptimizer GLBs. | Cold reload restores exact health, `ENGINE DISABLED` / `ENGINE OFF` state, stopped audio loop, accurate non-contradictory resume banner, and parked damaged state; zero regressions to R1–R4 collision/motorcycle physics, NPC systems, or MeshOptimizer models. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 16 — Phase 3.3.4-R6 Physical-Device Acceptance Tests (Footstep & Character Movement Audio Repair)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R6-01** | Surface-Dependent Footsteps Across All 5 Surfaces | Walk and sprint across: (a) **Asphalt** (Sunset Avenue road), (b) **Concrete** (sidewalk / Infinity Park path), (c) **Grass** (Infinity Park lawn / Pinecrest Hills), (d) **Sand** (Golden Sands Beach), and (e) **Indoor Flooring** (covered shop awnings/canopies, wooden boardwalk/piers, building porches). | Every surface sounds immediately distinct and natural (crisp high concrete tap, slightly heavier gritty asphalt, soft brushing grass swish, grainy dragging sand crunch, warm hollow resonant indoor/timber floor) with zero robotic/metallic clicks and zero repetitive looping. | `OWNER VERIFICATION REQUIRED` |
+| **P334R6-02** | Crouch, Walk, Jog & Sprint Gaits + Animation Heel-Strike Sync | Observe the player's feet in third-person camera while transitioning smoothly between **Crouching**, **Walking**, **Jogging**, and **Sprinting** (and stopping/starting rapidly). | Each footstep fires precisely as the left or right foot plants on the ground (no mid-air/mid-swing steps, no phantom click when starting/stopping); crouch steps are noticeably soft and muffled, walks are steady, and jogs/sprints escalate naturally in weight, cadence, and clarity. | `OWNER VERIFICATION REQUIRED` |
+| **P334R6-03** | Realistic Jumping & Impact-Scaled Landings | Perform normal flat-ground jumps on concrete, grass, and sand, then drop from elevated ledges (stairs, porches, bridges, hills) onto different surfaces. | Jump push-off plays a natural broadband cloth/push-off scuff (completely eliminating the old arcade sine-sweep tone); landing matches the landed surface and scales smoothly in weight and deeper thud on higher drops without clipping or crackle. | `OWNER VERIFICATION REQUIRED` |
+| **P334R6-04** | Spatial NPC Footsteps, Audio Stability & Full Preservation | Stand still on a busy Sunset or Downtown sidewalk (ideally with headphones/stereo speakers) as walking and jogging pedestrians pass on your left and right at close (`2–4 m`), mid (`8–12 m`), and far (`> 18 m`) distances; enter a car to verify cabin muffling; test vehicle engines, bicycle bell, pause/resume, mute, and prior R1–R5 collision/engine repairs. | Passing NPC footsteps pan cleanly left-to-right, attenuate smoothly and soften with distance, stay silent beyond ~18 m, and muffle cleanly inside a closed vehicle; zero audio crackles/stutters in crowds; vehicle engines, bicycle bells, saves, and R1–R5 repairs remain 100% intact. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 17 — Phase 3.3.4-R7 Physical-Device Acceptance Tests (Performance, Stability, Frame Pacing & Crash Recovery)
+
+| ID | Category | Test Procedure on Realme 12X 5G | Expected Result | Status |
+|---|---|---|---|---|
+| **P334R7-01** | Extended Crash-Free Stability & Lifecycle Stress (15+ Min) | Play continuously for 15+ minutes across Sunset, Downtown, Marina, and Pinecrest (switching between on-foot exploration, driving, Garage, World Map, and NPC conversations), while performing 5+ background/foreground app switches, lock-screen resumes, notification-shade pulls, and display/theme changes. | Zero unexpected game closures, zero ANRs, zero black/frozen OpenGL viewports on resume, zero lingering background audio after switching away, and clean pause/resume of world & audio state. | `OWNER VERIFICATION REQUIRED` |
+| **P334R7-02** | Frame Pacing (`30 / 45 / 60 FPS`) on 120 Hz Panel & Adaptive Quality | Enable **Performance Overlay** in Settings and test `30 FPS`, `45 FPS`, and `60 FPS` caps on the Realme 12X 5G's 120 Hz display while driving fast through dense Downtown traffic and crowds; observe `FPS`, `P95 ms`, `Max Spike`, `Jank %`, `Shadow Stride`, and adaptive throttle level. | FPS cap holds steadily near the selected target without runaway 120 Hz thermal spikes; adaptive quality ramps smoothly without continuous FBO resize stutter (`2.0 s` cooldown); record actual measured FPS and P95 frame times in Part 18. | `OWNER VERIFICATION REQUIRED` |
+| **P334R7-03** | World Streaming, Sector Crossing & Memory Headroom | Drive the Sports Car at high speed continuously across multiple 600m × 600m district borders (Sunset -> Downtown -> Industrial -> Harbor -> Marina -> Pinecrest) while watching `JVM Heap MB` and `Memory Pressure` in the Performance Overlay. | Smooth sector loading without multi-second freezes or sudden OOM exits; CPU sector cache trims cleanly after GPU upload on low/mid-range tiers and under OS memory trim; buildings, roads, and landmarks remain intact. | `OWNER VERIFICATION REQUIRED` |
+| **P334R7-04** | Device-Tier Presets (`Low / Medium / High / Ultra`) & Recommended Button | Open Settings -> Graphics & Performance, inspect the detected hardware tier (`Mid-Range` / `High-End`), tap **Apply Recommended**, and cycle through **Low**, **Medium**, **High**, and **Ultra** presets while verifying synchronized NPC & traffic density and texture/shadow updates. | Recommended preset applies cleanly for Realme 12X 5G hardware; switching presets updates graphics, NPC density, and traffic density smoothly without OOM crash or visual corruption, and survives app restart. | `OWNER VERIFICATION REQUIRED` |
+| **P334R7-05** | Offline Local Crash Diagnostics & Full R1–R6/Save Preservation | Inspect the new **Stability & Offline Diagnostics** section in Settings (confirm 0 network permissions in Android App Info, clean report count, and working **Clear** button), save and reload the game, and verify prior R1–R6 repairs (collisions, motorcycle, engine/recovery, footsteps) and MeshOptimizer GLBs remain intact. | App remains 100% offline with zero network permissions; diagnostics summary & clear work cleanly; existing saves load intact and zero regressions occur across gameplay, audio, physics, NPCs, traffic, or visuals. | `OWNER VERIFICATION REQUIRED` |
+
+---
+
+## Part 18 — Owner Realme 12X 5G Benchmark Log *(To Be Filled on Physical Device)*
+
+| Graphics Preset | NPC Density | Traffic Density | Adaptive Performance | Target FPS Cap | Measured Avg FPS (On-Foot) | Measured Avg FPS (Driving) | Measured P95 / Max Spike (ms) | Notes / Stability Observations |
+|---|---|---|---|---|---|---|---|---|
+| **Low** | Low | Low | On / Off | 30 / 60 FPS | *Pending Device Test* | *Pending Device Test* | *Pending Device Test* | |
+| **Medium** | Medium | Medium | On | 45 / 60 FPS | *Pending Device Test* | *Pending Device Test* | *Pending Device Test* | |
+| **High** | High | High | On | 45 / 60 FPS | *Pending Device Test* | *Pending Device Test* | *Pending Device Test* | |
+| **Ultra** | Ultra | Ultra | On | 30 / 45 FPS | *Pending Device Test* | *Pending Device Test* | *Pending Device Test* | |

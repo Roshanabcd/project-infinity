@@ -1,8 +1,13 @@
 package com.example.game.npc
 
+import com.example.game.audio.AudioManager
 import com.example.game.future.NpcManager as FutureNpcManagerContract
 import com.example.game.gltf.GltfAsset
 import com.example.game.math.Vec3
+import com.example.game.physics.DynamicCapsuleCollider
+import com.example.game.physics.OrientedBoxCollider
+import com.example.game.physics.PedestrianCollisionSolver
+import com.example.game.physics.PhysicsSystem
 import com.example.game.player.CharacterAppearance
 import com.example.game.settings.GameSettings
 import com.example.game.vehicle.VehicleInstance
@@ -13,12 +18,13 @@ import java.io.File
  * Phase 3.1 Top-Level Living City NPC Orchestrator.
  * Coordinates navigation, spawning, object-pooled population, spatial perception, hybrid AI,
  * pooled skeletal animations, 4-tier LOD, proximity interactions, lightweight persistence,
- * procedural pedestrian audio, and performance diagnostics.
+ * spatial offline pedestrian audio, and performance diagnostics.
  */
 class NpcManager(
     private val world: WorldManager,
     filesDir: File? = null,
-    enableAudioHardware: Boolean = true
+    enableAudioHardware: Boolean = true,
+    sharedAudioManager: AudioManager? = null
 ) : FutureNpcManagerContract {
 
     val identityManager = NpcIdentityManager()
@@ -28,7 +34,8 @@ class NpcManager(
     val scheduleManager = NpcScheduleManager(navigationSystem)
     val lodManager = NpcLodManager()
     val perceptionSystem = NpcPerceptionSystem()
-    val controller = NpcController(world, navigationSystem)
+    val collisionSolver = PedestrianCollisionSolver(world)
+    val controller = NpcController(world, navigationSystem, collisionSolver)
     val behaviorSystem = NpcBehaviorSystem(
         navigationSystem,
         scheduleManager,
@@ -45,7 +52,10 @@ class NpcManager(
         memoryManager = memoryManager
     )
     val persistenceManager = NpcPersistenceManager(filesDir)
-    val audioManager = NpcAudioManager(enableAudioHardware = enableAudioHardware)
+    val audioManager = NpcAudioManager(
+        enableAudioHardware = enableAudioHardware,
+        sharedAudioManager = sharedAudioManager
+    )
 
     private val perceptionScratch = NpcPerceptionSnapshot()
     private val lodCountsScratch = IntArray(4)
@@ -246,6 +256,10 @@ class NpcManager(
             }
         }
 
+        // 5b. Phase 3.3.4-R4: Per-frame LOD-independent vehicle-to-NPC (with swept anti-tunneling)
+        // and O(1) spatial-hash crowded NPC-to-NPC capsule separation + wall/vehicle clamping.
+        collisionSolver.resolveCrowdedNpcCollisions(pool, vehicles, safeDt)
+
         // 6. Update proximity interaction prompts, closing timer & auto-dismissal
         interactionSystem.update(pool, playerPos, playerInVehicle, safeDt)
 
@@ -270,18 +284,28 @@ class NpcManager(
         )
         val animMs = (System.nanoTime() - animStartNs) / 1_000_000f
 
-        // 8. Soft footstep & crowd ambience audio
+        // 8. Distance-based spatial stereo footstep & crowd ambience audio (Phase 3.3.4-R6)
         audioManager.update(safeDt, lodCountsScratch[1] + lodCountsScratch[2], settings)
         for (i in pool.indices) {
             val npc = pool[i]
             if (npc.active && npc.footstepPending) {
                 npc.footstepPending = false
-                audioManager.playNpcFootstep(npc.distanceToPlayer, settings)
+                val npcSurface = world.sampleFootstepSurface(npc.x, npc.y, npc.z)
+                audioManager.playSpatialNpcFootstep(
+                    npc = npc,
+                    surface = npcSurface,
+                    listenerX = playerPos.x,
+                    listenerZ = playerPos.z,
+                    listenerYawDeg = cameraYawDeg,
+                    playerInVehicle = playerInVehicle,
+                    elapsedWorldSec = elapsedWorldSec,
+                    settings = settings
+                )
             }
         }
 
-        // 9. Update diagnostics snapshot every 8 frames (or whenever developer overlay is active)
-        if (settings.showNpcDiagnostics || frameCounter % 8 == 0) {
+        // 9. Update diagnostics snapshot every 8 frames (Phase 3.3.4-R7: avoids per-frame debug list allocation)
+        if (frameCounter == 1 || frameCounter % 8 == 0) {
             val debugList = if (settings.showNpcDiagnostics) {
                 pool.filter { it.active }.map { n ->
                     val wp = n.currentWaypoint()
@@ -316,7 +340,8 @@ class NpcManager(
                 aiUpdateMs = aiMs,
                 animUpdateMs = animMs,
                 renderUpdateMs = lastRenderMs,
-                collisionChecksLastFrame = perceptionSystem.queriesThisFrame,
+                collisionChecksLastFrame = perceptionSystem.queriesThisFrame +
+                    collisionSolver.lastPairwiseChecks + collisionSolver.lastVehicleChecks,
                 navNodeCount = navigationSystem.nodes.size,
                 crosswalkCount = navigationSystem.crosswalkEdgeCount,
                 activityPointCount = navigationSystem.activityPoints.size,
@@ -339,6 +364,44 @@ class NpcManager(
             npc.transitionState(NpcBehaviorState.LOOK_AROUND, npc.nextRandRange(1.8f, 3.4f))
         }
     }
+
+    /**
+     * Populates reusable [DynamicCapsuleCollider]s for nearby active NPCs so [PhysicsSystem.moveCharacter]
+     * enforces anti-tunneling player-to-NPC collision during walk, sprint, crouch, and jump.
+     */
+    fun populateNearbyPlayerNpcColliders(
+        playerPos: Vec3,
+        outList: MutableList<DynamicCapsuleCollider>,
+        scratchPool: MutableList<DynamicCapsuleCollider>
+    ): List<DynamicCapsuleCollider> = collisionSolver.populatePlayerNearbyNpcColliders(
+        playerPos = playerPos,
+        pool = populationManager.pool,
+        outList = outList,
+        scratchPool = scratchPool
+    )
+
+    /**
+     * Runs mutual Player-to-NPC separation after NPC movement so neither a walking pedestrian
+     * nor a sprinting player can overlap each other, while respecting anchored NPCs and walls.
+     */
+    fun resolvePlayerVsNpcOverlap(
+        playerPos: Vec3,
+        playerVel: Vec3,
+        playerRadius: Float,
+        playerHeight: Float,
+        vehicles: List<VehicleInstance>,
+        physics: PhysicsSystem?,
+        vehicleColliders: List<OrientedBoxCollider> = emptyList()
+    ): Vec3 = collisionSolver.resolvePlayerVsNpcs(
+        playerPos = playerPos,
+        playerVel = playerVel,
+        playerRadius = playerRadius,
+        playerHeight = playerHeight,
+        pool = populationManager.pool,
+        vehicles = vehicles,
+        physics = physics,
+        vehicleColliders = vehicleColliders
+    )
 
     fun interactWithNearbyNpc(playerPos: Vec3, settings: GameSettings): NpcDialogueSession? {
         val session = interactionSystem.startInteraction(populationManager.pool, playerPos)

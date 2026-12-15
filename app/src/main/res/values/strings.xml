@@ -32,6 +32,7 @@
     <string name="customize_cancel">Cancel</string>
     <string name="customize_apply">Apply &amp; Save</string>
     <string name="garage_title">VEHICLE GARAGE</string>
+    <string name="garage_repair_only">Repair Vehicle (100%)</string>
     <string name="garage_repair_reset">Repair &amp; Reset Stock</string>
     <string name="settings_shoulder_offset">CAMERA SHOULDER OFFSET</string>
     <string name="settings_camera_autocenter">Auto-Center Camera While Moving</string>
@@ -66,6 +67,7 @@
     <string name="cd_driving_camera">Switch driving camera mode</string>
     <string name="cd_driving_headlights">Toggle vehicle headlights</string>
     <string name="cd_driving_hazards">Toggle hazard warning lights</string>
+    <string name="cd_driving_ignition">Toggle vehicle ignition</string>
     <string name="cd_driving_recover">Recover stuck or damaged vehicle to safe road</string>
     <string name="cd_driving_horn">Sound vehicle horn or bicycle bell</string>
     <string name="cd_steer_left">Steer left</string>

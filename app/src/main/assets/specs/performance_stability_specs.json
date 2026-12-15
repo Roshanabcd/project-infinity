@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "specId": "performance_stability_v1",
+  "revision": "PHASE-3.3.4-R7",
+  "targetPlatforms": [
+    "android_infinity_engine",
+    "linux_godot4",
+    "windows_godot4"
+  ],
+  "offlineOnly": true,
+  "deviceTiers": [
+    {
+      "id": "LOW_END",
+      "displayName": "Low-End Device",
+      "maxRamMb": 4096,
+      "maxCpuCores": 4,
+      "recommendedPreset": "LOW",
+      "recommendedFpsLimit": 30,
+      "recommendedNpcDensity": "LOW",
+      "recommendedTrafficDensity": "LOW",
+      "recommendedTexturePx": 128,
+      "recommendedShadowMapPx": 256,
+      "recommendedRenderScale": 0.68,
+      "recommendedDrawDistanceMeters": 140.0,
+      "maxResidentCpuSectors": 6,
+      "maxResidentGpuSectors": 10,
+      "evictCpuCacheAfterGpuUpload": true
+    },
+    {
+      "id": "MID_RANGE",
+      "displayName": "Mid-Range Device",
+      "maxRamMb": 8192,
+      "maxCpuCores": 8,
+      "recommendedPreset": "MEDIUM",
+      "recommendedFpsLimit": 45,
+      "recommendedNpcDensity": "MEDIUM",
+      "recommendedTrafficDensity": "MEDIUM",
+      "recommendedTexturePx": 256,
+      "recommendedShadowMapPx": 512,
+      "recommendedRenderScale": 0.84,
+      "recommendedDrawDistanceMeters": 185.0,
+      "maxResidentCpuSectors": 10,
+      "maxResidentGpuSectors": 16,
+      "evictCpuCacheAfterGpuUpload": true
+    },
+    {
+      "id": "HIGH_END",
+      "displayName": "High-End / Desktop",
+      "maxRamMb": 16384,
+      "maxCpuCores": 16,
+      "recommendedPreset": "HIGH",
+      "recommendedFpsLimit": 60,
+      "recommendedNpcDensity": "HIGH",
+      "recommendedTrafficDensity": "HIGH",
+      "recommendedTexturePx": 512,
+      "recommendedShadowMapPx": 1024,
+      "recommendedRenderScale": 0.96,
+      "recommendedDrawDistanceMeters": 235.0,
+      "maxResidentCpuSectors": 16,
+      "maxResidentGpuSectors": 24,
+      "evictCpuCacheAfterGpuUpload": false
+    }
+  ],
+  "graphicsPresets": [
+    {
+      "preset": "LOW",
+      "targetTier": "LOW_END",
+      "renderResolutionScale": 0.68,
+      "drawDistanceMeters": 140.0,
+      "shadowMapPx": 256,
+      "texturePx": 128,
+      "npcDensity": "LOW",
+      "trafficDensity": "LOW",
+      "fxaa": false,
+      "bloom": false,
+      "ambientOcclusion": false,
+      "motionBlur": false
+    },
+    {
+      "preset": "MEDIUM",
+      "targetTier": "MID_RANGE",
+      "renderResolutionScale": 0.84,
+      "drawDistanceMeters": 185.0,
+      "shadowMapPx": 512,
+      "texturePx": 256,
+      "npcDensity": "MEDIUM",
+      "trafficDensity": "MEDIUM",
+      "fxaa": true,
+      "bloom": false,
+      "ambientOcclusion": false,
+      "motionBlur": false
+    },
+    {
+      "preset": "HIGH",
+      "targetTier": "HIGH_END",
+      "renderResolutionScale": 0.96,
+      "drawDistanceMeters": 235.0,
+      "shadowMapPx": 1024,
+      "texturePx": 512,
+      "npcDensity": "HIGH",
+      "trafficDensity": "HIGH",
+      "fxaa": true,
+      "bloom": true,
+      "ambientOcclusion": true,
+      "motionBlur": false
+    },
+    {
+      "preset": "ULTRA",
+      "targetTier": "HIGH_END",
+      "renderResolutionScale": 1.0,
+      "drawDistanceMeters": 290.0,
+      "shadowMapPx": 2048,
+      "texturePx": 512,
+      "npcDensity": "ULTRA",
+      "trafficDensity": "ULTRA",
+      "fxaa": true,
+      "bloom": true,
+      "ambientOcclusion": true,
+      "motionBlur": false
+    }
+  ],
+  "framePacing": {
+    "supportedCapsFps": [30, 45, 60],
+    "enforceCapOnHighRefreshDisplays": true,
+    "dtMinSeconds": 0.001,
+    "dtMaxSeconds": 0.05,
+    "hybridSleepReserveMs": 1.8,
+    "jankSpikeMultiplier": 1.5,
+    "severeFreezeThresholdMs": 100.0,
+    "sampleWindowFrames": 60
+  },
+  "adaptiveQuality": {
+    "maxThrottleLevel": 4,
+    "stepUpSlowFramesThreshold": 12,
+    "stepDownSmoothFramesThreshold": 40,
+    "fboResizeCooldownSeconds": 2.0,
+    "shadowPassStrideThrottleLevel": 3,
+    "levels": [
+      {
+        "level": 0,
+        "label": "Optimal",
+        "renderScaleMultiplier": 1.0,
+        "shadowDistanceMultiplier": 1.0,
+        "lodBiasMeters": 0.0,
+        "vegetationDensityMultiplier": 1.0,
+        "postFxScale": 1.0,
+        "shadowPassStride": 1
+      },
+      {
+        "level": 1,
+        "label": "Balanced",
+        "renderScaleMultiplier": 0.92,
+        "shadowDistanceMultiplier": 0.88,
+        "lodBiasMeters": 14.0,
+        "vegetationDensityMultiplier": 0.88,
+        "postFxScale": 0.9,
+        "shadowPassStride": 1
+      },
+      {
+        "level": 2,
+        "label": "Saver",
+        "renderScaleMultiplier": 0.84,
+        "shadowDistanceMultiplier": 0.74,
+        "lodBiasMeters": 28.0,
+        "vegetationDensityMultiplier": 0.72,
+        "postFxScale": 0.75,
+        "shadowPassStride": 1
+      },
+      {
+        "level": 3,
+        "label": "Thermal Guard",
+        "renderScaleMultiplier": 0.76,
+        "shadowDistanceMultiplier": 0.62,
+        "lodBiasMeters": 42.0,
+        "vegetationDensityMultiplier": 0.56,
+        "postFxScale": 0.55,
+        "shadowPassStride": 2
+      },
+      {
+        "level": 4,
+        "label": "Emergency",
+        "renderScaleMultiplier": 0.68,
+        "shadowDistanceMultiplier": 0.5,
+        "lodBiasMeters": 58.0,
+        "vegetationDensityMultiplier": 0.42,
+        "postFxScale": 0.35,
+        "shadowPassStride": 2
+      }
+    ]
+  },
+  "memoryManagement": {
+    "warningHeapUsageRatio": 0.75,
+    "criticalHeapUsageRatio": 0.85,
+    "warningThrottleFloorLevel": 2,
+    "criticalThrottleFloorLevel": 4,
+    "streamingMovementHysteresisMeters": 3.5,
+    "onFootVehicleColliderRadiusMeters": 48.0,
+    "diagnosticsRefreshIntervalFrames": 10,
+    "audioCollisionCachedTiers": 3
+  },
+  "crashDiagnosticsAndRecovery": {
+    "localReportRelativePath": "crash_reports/crash_log.json",
+    "sessionStateRelativePath": "crash_reports/session_state.json",
+    "maxStoredReports": 10,
+    "maxStackTraceChars": 4000,
+    "recoverableErrorMinIntervalMs": 2000,
+    "crashLoopThreshold": 2,
+    "crashLoopSafePreset": "LOW",
+    "preserveSavesOnRecovery": true
+  }
+}

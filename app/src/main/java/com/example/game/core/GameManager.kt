@@ -3,7 +3,11 @@ package com.example.game.core
 import android.content.res.AssetManager as AndroidAssetManager
 import com.example.game.audio.AudioManager
 import com.example.game.camera.CameraManager
+import com.example.game.engine.DeviceHardwareProfile
+import com.example.game.engine.DevicePerformanceTier
+import com.example.game.engine.MemoryPressureLevel
 import com.example.game.engine.PerformanceSnapshot
+import com.example.game.engine.PerformanceStabilitySpec
 import com.example.game.gltf.GltfAsset
 import com.example.game.gltf.GltfLoadResult
 import com.example.game.gltf.GltfLoader
@@ -14,7 +18,10 @@ import com.example.game.npc.NpcDiagnosticsSnapshot
 import com.example.game.npc.NpcDialogueSession
 import com.example.game.npc.NpcInteractionPrompt
 import com.example.game.npc.NpcManager
+import com.example.game.physics.DynamicCapsuleCollider
+import com.example.game.physics.OrientedBoxCollider
 import com.example.game.physics.PhysicsSystem
+import com.example.game.physics.VehicleCollisionSpecs
 import com.example.game.player.AnimationManager
 import com.example.game.player.AnimationState
 import com.example.game.player.BodyPreset
@@ -30,6 +37,7 @@ import com.example.game.traffic.TrafficDiagnosticsSnapshot
 import com.example.game.traffic.TrafficManager
 import com.example.game.traffic.TrafficMapOverlayData
 import com.example.game.vehicle.VehicleDriveType
+import com.example.game.vehicle.VehicleEngineState
 import com.example.game.vehicle.VehicleEnterExitPhase
 import com.example.game.vehicle.VehicleHudTelemetry
 import com.example.game.vehicle.VehicleInstance
@@ -46,6 +54,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.EnumMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -106,19 +116,30 @@ data class GameUiState(
 class GameManager(
     storageDir: File,
     private val assetBytesProvider: ((String) -> ByteArray?)? = null,
-    enableAudioHardware: Boolean = true
+    enableAudioHardware: Boolean = true,
+    hardwareProfile: DeviceHardwareProfile? = null
 ) {
     constructor(
         storageDir: File,
         androidAssets: AndroidAssetManager,
-        enableAudioHardware: Boolean = true
+        enableAudioHardware: Boolean = true,
+        hardwareProfile: DeviceHardwareProfile? = null
     ) : this(
         storageDir = storageDir,
         assetBytesProvider = { path ->
             runCatching { androidAssets.open(path).use { it.readBytes() } }.getOrNull()
         },
-        enableAudioHardware = enableAudioHardware
+        enableAudioHardware = enableAudioHardware,
+        hardwareProfile = hardwareProfile
     )
+
+    val crashDiagnostics = CrashDiagnosticsManager(storageDir)
+    val deviceHardwareProfile: DeviceHardwareProfile = hardwareProfile ?: DeviceHardwareProfile(
+        totalRamMb = (Runtime.getRuntime().maxMemory() / (1024L * 1024L)).coerceAtLeast(1024L) * 4L,
+        cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+    )
+    val devicePerformanceTier: DevicePerformanceTier =
+        PerformanceStabilitySpec.classifyDeviceTier(deviceHardwareProfile)
 
     val worldManager = WorldManager()
     val physicsSystem = PhysicsSystem(
@@ -135,7 +156,10 @@ class GameManager(
     val settingsManager = SettingsManager(storageDir)
     val saveManager = SaveManager(storageDir)
     val customizationManager = CustomizationManager(storageDir)
-    val audioManager = AudioManager(enableHardwarePlayback = enableAudioHardware)
+    val audioManager = AudioManager(
+        enableHardwarePlayback = enableAudioHardware,
+        assetBytesProvider = assetBytesProvider
+    )
     val vehicleManager = VehicleManager(
         worldManager = worldManager,
         assetBytesProvider = assetBytesProvider,
@@ -147,7 +171,8 @@ class GameManager(
     val npcManager = NpcManager(
         world = worldManager,
         filesDir = storageDir,
-        enableAudioHardware = enableAudioHardware
+        enableAudioHardware = enableAudioHardware,
+        sharedAudioManager = audioManager
     )
     val trafficManager = TrafficManager(
         world = worldManager,
@@ -156,6 +181,50 @@ class GameManager(
     )
 
     private val combinedVehiclesScratch = ArrayList<VehicleInstance>(80)
+    private val vehicleColliderPool = ArrayList<OrientedBoxCollider>(80)
+    private val activeVehicleCollidersScratch = ArrayList<OrientedBoxCollider>(80)
+    private val npcColliderPool = ArrayList<DynamicCapsuleCollider>(64)
+    private val activeNpcCollidersScratch = ArrayList<DynamicCapsuleCollider>(64)
+
+    private fun populateActiveVehicleColliders(
+        includeTraffic: Boolean = true,
+        excludeVehicle: VehicleInstance? = null,
+        centerFilter: Vec3? = null,
+        maxRadiusMeters: Float = Float.MAX_VALUE
+    ): List<OrientedBoxCollider> {
+        activeVehicleCollidersScratch.clear()
+        var poolIdx = 0
+        val useDistCull = centerFilter != null && maxRadiusMeters < 10_000f
+        val maxDistSq = if (useDistCull) maxRadiusMeters * maxRadiusMeters else Float.MAX_VALUE
+        val cx = centerFilter?.x ?: 0f
+        val cz = centerFilter?.z ?: 0f
+
+        fun appendFleet(fleet: List<VehicleInstance>) {
+            for (i in fleet.indices) {
+                val v = fleet[i]
+                if (v === excludeVehicle || v.isOccupiedByPlayer) continue
+                if (useDistCull) {
+                    val dx = v.position.x - cx
+                    val dz = v.position.z - cz
+                    if (dx * dx + dz * dz > maxDistSq) continue
+                }
+                val box = if (poolIdx < vehicleColliderPool.size) {
+                    vehicleColliderPool[poolIdx]
+                } else {
+                    OrientedBoxCollider().also { vehicleColliderPool.add(it) }
+                }
+                poolIdx++
+                VehicleCollisionSpecs.buildCollider(v, box)
+                activeVehicleCollidersScratch.add(box)
+            }
+        }
+
+        appendFleet(vehicleManager.vehicles)
+        if (includeTraffic) {
+            appendFleet(trafficManager.activeTrafficVehicles)
+        }
+        return activeVehicleCollidersScratch
+    }
 
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -199,11 +268,25 @@ class GameManager(
     private val _performanceSnapshot = MutableStateFlow(PerformanceSnapshot())
     val performanceSnapshot: StateFlow<PerformanceSnapshot> = _performanceSnapshot.asStateFlow()
 
+    private val _crashDiagnosticsSnapshot = MutableStateFlow(crashDiagnostics.snapshot())
+    val crashDiagnosticsFlow: StateFlow<CrashDiagnosticsSnapshot> = _crashDiagnosticsSnapshot.asStateFlow()
+
+    private val _vehicleMapPositions = MutableStateFlow<List<Vec3>>(emptyList())
+    val vehicleMapPositionsFlow: StateFlow<List<Vec3>> = _vehicleMapPositions.asStateFlow()
+
     val settingsFlow: StateFlow<GameSettings> = settingsManager.settings
     val savedAppearanceFlow: StateFlow<CharacterAppearance> = customizationManager.appearance
 
     private val parsedCharacterAssets = EnumMap<BodyPreset, GltfAsset>(BodyPreset::class.java)
+    @Volatile private var cachedMaleCharacterAsset: GltfAsset? = null
+    @Volatile private var cachedFemaleCharacterAsset: GltfAsset? = null
     private var boundBodyPreset: BodyPreset? = null
+
+    @Volatile
+    var memoryPressureLevel: MemoryPressureLevel = MemoryPressureLevel.NORMAL
+        private set
+    private val pendingGpuMemoryTrim = AtomicInteger(0)
+    private val released = AtomicBoolean(false)
 
     @Volatile
     var previewYawDeg: Float = 18f
@@ -223,10 +306,30 @@ class GameManager(
     val worldClockSec: Float get() = simulationElapsedSec
 
     private var hudPublishAccum: Float = 0f
+    private var hudPublishCount: Int = 0
     private var navRouteRefreshAccum: Float = 0f
     private var lastRoutedOrigin: Vec3 = Vec3.ZERO
 
     init {
+        val diagSnap = crashDiagnostics.beginSession()
+        if (diagSnap.safeModeRecommended) {
+            // Crash-loop recovery: apply safe LOW graphics preset without touching local saves
+            settingsManager.update {
+                it.withGraphicsPreset(com.example.game.settings.GraphicsQuality.LOW).copy(
+                    frameRateLimit = com.example.game.settings.FrameRateLimit.FPS_30,
+                    adaptiveResolution = true,
+                    adaptivePopulationManagement = true,
+                    adaptiveTrafficDensity = true
+                )
+            }
+            crashDiagnostics.markSafeModeApplied()
+        } else if (hardwareProfile != null) {
+            // Fresh install only: match device tier (low-end / mid-range / high-end) without altering saved settings
+            settingsManager.applyDeviceRecommendationIfFresh(devicePerformanceTier)
+        }
+        val postInitDiag = crashDiagnostics.snapshot()
+        _crashDiagnosticsSnapshot.value = postInitDiag
+
         // Connect authoritative Phase 3.2 traffic signals & crosswalk coordinator to Phase 3.1 pedestrians
         npcManager.behaviorSystem.crosswalkCoordinator = trafficManager
         npcManager.behaviorSystem.signalWalkQuery = { x, z, axisNS ->
@@ -246,16 +349,28 @@ class GameManager(
             female = getOrLoadCharacterAsset(BodyPreset.FEMALE)
         )
         refreshSaveStatus()
+        if (postInitDiag.recoveryBanner != null) {
+            _uiState.value = _uiState.value.copy(statusBanner = postInitDiag.recoveryBanner)
+        }
+        refreshVehicleMapPositions()
         publishHudTelemetry()
     }
 
     fun getOrLoadCharacterAsset(preset: BodyPreset): GltfAsset? {
+        // Lock-free volatile fast path (avoids monitor contention every GL frame)
+        val fast = if (preset == BodyPreset.MALE) cachedMaleCharacterAsset else cachedFemaleCharacterAsset
+        if (fast != null) return fast
+
         synchronized(parsedCharacterAssets) {
-            parsedCharacterAssets[preset]?.let { return it }
+            parsedCharacterAssets[preset]?.let { existing ->
+                if (preset == BodyPreset.MALE) cachedMaleCharacterAsset = existing else cachedFemaleCharacterAsset = existing
+                return existing
+            }
             val bytes = assetBytesProvider?.invoke(preset.assetPath) ?: return null
             return when (val result = GltfLoader.loadGlb(bytes, preset.assetPath)) {
                 is GltfLoadResult.Success -> {
                     parsedCharacterAssets[preset] = result.asset
+                    if (preset == BodyPreset.MALE) cachedMaleCharacterAsset = result.asset else cachedFemaleCharacterAsset = result.asset
                     result.asset
                 }
                 is GltfLoadResult.Error -> null
@@ -388,6 +503,25 @@ class GameManager(
                     )
                     vehicleManager.onResume()
                 } else {
+                    // Ensure legacy or edge-case on-foot saves never spawn trapped inside a parked vehicle
+                    val parkedBoxes = populateActiveVehicleColliders(includeTraffic = false)
+                    val vehicleSafePos = physicsSystem.resolveDynamicBoxOverlapXZ(
+                        pos = playerController.position,
+                        radius = PlayerController.RADIUS,
+                        dynamicBoxes = parkedBoxes,
+                        characterHeight = playerController.currentHeight
+                    )
+                    if ((vehicleSafePos - playerController.position).lengthXZ() > 0.01f) {
+                        playerController.restoreState(
+                            pos = vehicleSafePos,
+                            yaw = d.playerYawDeg,
+                            savedHealth = d.health,
+                            savedStamina = d.stamina,
+                            savedCrouch = d.isCrouching,
+                            savedPlaytime = d.playtimeSeconds,
+                            savedDistance = d.distanceTraveledMeters
+                        )
+                    }
                     cameraManager.restore(
                         yaw = d.cameraYawDeg,
                         pitch = d.cameraPitchDeg,
@@ -429,7 +563,12 @@ class GameManager(
                 _npcDialogueSession.value = null
 
                 val msg = when {
-                    restoredVehicle != null -> "Resumed driving ${restoredVehicle.category.displayName} ($actualDistrict)"
+                    restoredVehicle != null && restoredVehicle.isEngineDisabled ->
+                        "Resumed in ${restoredVehicle.category.displayName} · Engine Disabled — Tap Recover"
+                    restoredVehicle != null && restoredVehicle.engineState == VehicleEngineState.OFF ->
+                        "Resumed in ${restoredVehicle.category.displayName} · Engine Off ($actualDistrict)"
+                    restoredVehicle != null ->
+                        "Resumed driving ${restoredVehicle.category.displayName} ($actualDistrict)"
                     result.recoveredFromBackup -> "Recovered save from backup"
                     result.migratedFromVersion != null && relocated -> "Migrated save & relocated to safe spot ($actualDistrict)"
                     result.migratedFromVersion != null -> "Migrated save v${result.migratedFromVersion} to Phase 3.1 ($actualDistrict)"
@@ -520,6 +659,15 @@ class GameManager(
         publishHudTelemetry()
     }
 
+    fun repairVehicleKeepAppearance() {
+        val target = vehicleManager.customizationTarget.value ?: return
+        vehicleManager.repairVehicleOnly(target)
+        audioManager.playUiClick(confirm = true)
+        _vehicleCustomizeRevision.value = _vehicleCustomizeRevision.value + 1
+        showBanner("${target.category.displayName} repaired to 100%")
+        publishHudTelemetry()
+    }
+
     fun repairAndResetVehicle() {
         val target = vehicleManager.customizationTarget.value ?: return
         vehicleManager.repairAndResetAppearance(target)
@@ -529,7 +677,15 @@ class GameManager(
         publishHudTelemetry()
     }
 
-    fun vehicleMapPositions(): List<Vec3> = vehicleManager.vehicles.map { it.position }
+    fun vehicleMapPositions(): List<Vec3> = _vehicleMapPositions.value
+
+    private fun refreshVehicleMapPositions() {
+        val list = ArrayList<Vec3>(vehicleManager.vehicles.size)
+        for (i in vehicleManager.vehicles.indices) {
+            list.add(vehicleManager.vehicles[i].position)
+        }
+        _vehicleMapPositions.value = list
+    }
 
     // =========================================================================
     // LIVING CITY NPC INTERACTIONS (Phase 3.1)
@@ -817,6 +973,44 @@ class GameManager(
         vehicleManager.applySettings(updated)
     }
 
+    fun applyRecommendedDeviceSettings() {
+        updateSettings { it.withDeviceTierRecommendation(devicePerformanceTier) }
+        showBanner("Applied ${devicePerformanceTier.displayName} preset (${devicePerformanceTier.recommendedPreset.displayName} · ${devicePerformanceTier.recommendedFpsLimit.label})")
+    }
+
+    fun clearCrashDiagnostics() {
+        crashDiagnostics.clearReports()
+        _crashDiagnosticsSnapshot.value = crashDiagnostics.snapshot()
+        showBanner("Local crash diagnostics cleared")
+    }
+
+    fun recordRecoverableSubsystemFault(subsystem: String, throwable: Throwable, context: String) {
+        if (crashDiagnostics.recordRecoverableError(subsystem, throwable, context)) {
+            _crashDiagnosticsSnapshot.value = crashDiagnostics.snapshot()
+        }
+    }
+
+    /**
+     * Phase 3.3.4-R7: Responds to Android `onTrimMemory` / `onLowMemory` or critical heap pressure
+     * by trimming duplicated CPU sector caches immediately and signaling the GL thread to trim GPU memory.
+     */
+    fun onMemoryPressure(level: MemoryPressureLevel) {
+        memoryPressureLevel = level
+        when (level) {
+            MemoryPressureLevel.NORMAL -> Unit
+            MemoryPressureLevel.WARNING -> {
+                worldManager.streamer.trimCpuCache(aggressive = false)
+                pendingGpuMemoryTrim.accumulateAndGet(1) { cur, req -> maxOf(cur, req) }
+            }
+            MemoryPressureLevel.CRITICAL -> {
+                worldManager.streamer.trimCpuCache(aggressive = true)
+                pendingGpuMemoryTrim.set(2)
+            }
+        }
+    }
+
+    fun consumePendingGpuMemoryTrim(): Int = pendingGpuMemoryTrim.getAndSet(0)
+
     fun showBanner(message: String?) {
         _uiState.value = _uiState.value.copy(statusBanner = message)
     }
@@ -922,18 +1116,48 @@ class GameManager(
             audioManager.updateDistrictAmbience(primaryDistrict.audioZone, safeDt)
         } else {
             // On-foot exploration: preserve full Phase 1 -> Phase 2.2 movement, animation & camera + slope IK
+            // + Phase 3.3.4-R1 solid vehicle OBB collision + Phase 3.3.4-R4 solid NPC capsule collision
+            // (Phase 3.3.4-R7: cull distant >48m vehicles during on-foot OBB build)
             animationManager.clearVehicleIk()
             val input = inputManager.consumeFrameInput()
+            val vehicleColliders = populateActiveVehicleColliders(
+                includeTraffic = true,
+                centerFilter = playerController.position,
+                maxRadiusMeters = PerformanceStabilitySpec.ON_FOOT_VEHICLE_COLLIDER_RADIUS_METERS
+            )
+            val npcColliders = npcManager.populateNearbyPlayerNpcColliders(
+                playerPos = playerController.position,
+                outList = activeNpcCollidersScratch,
+                scratchPool = npcColliderPool
+            )
             val playerEvents = playerController.update(
                 input = input,
                 cameraYawDeg = cameraManager.yawDeg,
                 controlSensitivity = settings.controlSensitivity,
                 physics = physicsSystem,
-                dt = safeDt
+                dt = safeDt,
+                vehicleColliders = vehicleColliders,
+                npcColliders = npcColliders
             )
 
-            if (playerEvents.jumped) audioManager.playJump()
-            if (playerEvents.landed) audioManager.playLand()
+            val playerSurface = worldManager.sampleFootstepSurface(
+                playerController.position.x,
+                playerController.position.y,
+                playerController.position.z
+            )
+            if (playerEvents.jumped) {
+                audioManager.playCharacterJump(
+                    surface = playerSurface,
+                    simTimeSec = simulationElapsedSec
+                )
+            }
+            if (playerEvents.landed) {
+                audioManager.playCharacterLand(
+                    surface = playerSurface,
+                    impactSpeedMps = playerEvents.landedImpactSpeed,
+                    simTimeSec = simulationElapsedSec
+                )
+            }
 
             // Sample gentle terrain slope ahead of player for realistic ankle/spine slope alignment
             val sinY = MathUtil.sinDeg(playerController.yawDeg)
@@ -959,7 +1183,16 @@ class GameManager(
                 dt = safeDt
             )
             if (animResult.footstepTriggered && playerController.grounded) {
-                audioManager.playFootstep(heavy = animResult.isHeavyStep)
+                val speedRatio = if (animState.nominalSpeed > 0.1f) {
+                    (playerController.horizontalSpeed / animState.nominalSpeed).coerceIn(0.55f, 1.40f)
+                } else 1.0f
+                audioManager.playCharacterFootstep(
+                    surface = playerSurface,
+                    gait = animResult.movementGait,
+                    footSide = animResult.footSide,
+                    speedRatio = speedRatio,
+                    simTimeSec = simulationElapsedSec
+                )
             }
 
             val primaryDistrict = worldManager.getPrimaryDistrictAt(playerController.position.x, playerController.position.z)
@@ -1026,6 +1259,29 @@ class GameManager(
             adaptivePopulationMultiplier = latestAdaptivePopMultiplier,
             playerAppearance = customizationManager.current
         )
+
+        // 3b. Phase 3.3.4-R4: Mutual on-foot Player-to-NPC separation after NPC step so walking
+        // pedestrians cannot step into a stationary player and sprinting players never clip NPCs
+        // (Phase 3.3.4-R7: cull >24m vehicles for this local overlap check)
+        if (!inVehNow) {
+            val vehicleCollidersPost = populateActiveVehicleColliders(
+                includeTraffic = true,
+                centerFilter = playerController.position,
+                maxRadiusMeters = 24f
+            )
+            val resolvedPlayerPos = npcManager.resolvePlayerVsNpcOverlap(
+                playerPos = playerController.position,
+                playerVel = playerController.horizontalVelocity,
+                playerRadius = PlayerController.RADIUS,
+                playerHeight = playerController.currentHeight,
+                vehicles = combinedVehiclesScratch,
+                physics = physicsSystem,
+                vehicleColliders = vehicleCollidersPost
+            )
+            if ((resolvedPlayerPos - playerController.position).lengthXZ() > 1e-4f) {
+                playerController.applyExternalPositionCorrection(resolvedPlayerPos)
+            }
+        }
 
         // Waypoint arrival & periodic road-graph GPS route refresh
         val wp = _activeWaypoint.value
@@ -1108,9 +1364,14 @@ class GameManager(
         _npcDiagnostics.value = npcManager.latestDiagnostics
         _trafficDiagnostics.value = trafficManager.latestDiagnostics
         _trafficMapOverlay.value = trafficManager.latestMapOverlay
+        hudPublishCount++
+        if (hudPublishCount == 1 || hudPublishCount % 5 == 0) {
+            refreshVehicleMapPositions()
+        }
     }
 
     fun onAppPaused() {
+        crashDiagnostics.markCleanPauseOrExit()
         audioManager.pauseAmbience()
         inputManager.resetAll()
         vehicleManager.onPause()
@@ -1119,6 +1380,8 @@ class GameManager(
     }
 
     fun onAppResumed() {
+        if (released.get()) return
+        crashDiagnostics.markSessionResumed()
         if (_uiState.value.screen == GameScreen.PLAYING) {
             audioManager.resumeAmbience()
             vehicleManager.onResume()
@@ -1165,13 +1428,17 @@ class GameManager(
     }
 
     fun release() {
-        audioManager.release()
-        vehicleManager.release()
-        npcManager.release()
-        trafficManager.release()
-        worldManager.streamer.shutdown()
+        if (!released.compareAndSet(false, true)) return
+        crashDiagnostics.markCleanPauseOrExit()
+        runCatching { audioManager.release() }
+        runCatching { vehicleManager.release() }
+        runCatching { npcManager.release() }
+        runCatching { trafficManager.release() }
+        runCatching { worldManager.streamer.shutdown() }
         synchronized(parsedCharacterAssets) {
             parsedCharacterAssets.clear()
+            cachedMaleCharacterAsset = null
+            cachedFemaleCharacterAsset = null
         }
     }
 }

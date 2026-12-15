@@ -1,5 +1,6 @@
 package com.example.game.world
 
+import com.example.game.audio.FootstepSurface
 import com.example.game.future.DownloadableSectorDescriptor
 import com.example.game.future.WorldContentManifest
 import com.example.game.future.WorldContentVersion
@@ -46,6 +47,8 @@ class WorldManager {
     val renderObjects: List<WorldRenderObject>
     val solidColliders: List<AABB>
     val walkableSurfaces: List<AABB>
+    val walkableSurfaceMaterials: Map<String, FootstepSurface>
+    val indoorFloorZones: List<AABB>
     val landmarks: List<WorldLandmark>
     val minimapData: MinimapWorldData
     val spatialGrid: SpatialColliderGrid
@@ -72,6 +75,8 @@ class WorldManager {
         renderObjects = ctx.renderObjects.toList()
         solidColliders = ctx.solidColliders.toList()
         walkableSurfaces = ctx.walkableSurfaces.toList()
+        walkableSurfaceMaterials = HashMap(ctx.walkableSurfaceMaterials)
+        indoorFloorZones = ctx.indoorFloorZones.toList()
         landmarks = ctx.landmarks.toList()
         minimapData = MinimapWorldData(
             worldHalfExtent = WORLD_HALF_EXTENT,
@@ -101,6 +106,51 @@ class WorldManager {
 
     fun getTerrainHeight(x: Float, z: Float, refY: Float = 0f): Float =
         terrain.sampleGroundHeight(x, z, refY)
+
+    /**
+     * Resolves the canonical [FootstepSurface] directly beneath a character at `(x, y, z)`
+     * with zero heap allocations:
+     * 1. Covered architectural awnings/canopies/vestibules -> [FootstepSurface.INDOOR_FLOOR]
+     * 2. Highest walkable surface box matching PhysicsSystem ground contact (timber decks -> INDOOR_FLOOR,
+     *    lawns -> GRASS, playground sand -> SAND, parking lots -> ASPHALT, sidewalks/plazas -> CONCRETE)
+     * 3. Underlying [TerrainSystem.sampleSurfaceType] fallback (beaches -> SAND, hills -> GRASS, roads -> ASPHALT)
+     */
+    fun sampleFootstepSurface(x: Float, y: Float, z: Float): FootstepSurface {
+        // 1. Check sheltered entrance vestibules, shop arcades, and bus shelters
+        for (i in indoorFloorZones.indices) {
+            val zBox = indoorFloorZones[i]
+            if (x >= zBox.minX && x <= zBox.maxX &&
+                z >= zBox.minZ && z <= zBox.maxZ &&
+                y >= zBox.minY - 0.1f && y <= zBox.maxY
+            ) {
+                return FootstepSurface.INDOOR_FLOOR
+            }
+        }
+
+        // 2. Check highest walkable geometry surface supporting the character's feet
+        val walkables = spatialGrid.queryWalkableAt(x, z)
+        var bestY = terrain.sampleGroundHeight(x, z, y) - 0.02f
+        var bestSurface: FootstepSurface? = null
+        val maxReachY = y + 0.45f
+        for (i in walkables.indices) {
+            val w = walkables[i]
+            if (x >= w.minX && x <= w.maxX && z >= w.minZ && z <= w.maxZ &&
+                w.maxY <= maxReachY && w.maxY >= bestY
+            ) {
+                bestY = w.maxY
+                bestSurface = walkableSurfaceMaterials[w.tag]
+            }
+        }
+        if (bestSurface != null) return bestSurface
+
+        // 3. Fallback to underlying terrain surface
+        return when (terrain.sampleSurfaceType(x, z)) {
+            TerrainSurfaceType.SAND, TerrainSurfaceType.WATER_BED -> FootstepSurface.SAND
+            TerrainSurfaceType.GRASS, TerrainSurfaceType.DIRT -> FootstepSurface.GRASS
+            TerrainSurfaceType.SIDEWALK, TerrainSurfaceType.ROCK -> FootstepSurface.CONCRETE
+            TerrainSurfaceType.ASPHALT, TerrainSurfaceType.BRIDGE -> FootstepSurface.ASPHALT
+        }
+    }
 
     /**
      * Returns a descriptive district/neighborhood label for HUD & Save display.

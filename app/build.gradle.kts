@@ -16,9 +16,9 @@ android {
     applicationId = "com.aistudio.projectinfinity.vqxkrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "3.3.4-O1"
-    buildConfigField("String", "BUILD_REVISION", "\"PHASE-3.3.4-O1\"")
+    versionCode = 20
+    versionName = "3.3.4-R7"
+    buildConfigField("String", "BUILD_REVISION", "\"PHASE-3.3.4-R7\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

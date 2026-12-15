@@ -40,11 +40,12 @@ class TrafficIncidentManager(
         entity: TrafficVehicleEntity,
         impactSpeedMps: Float,
         involvedPlayer: Boolean,
-        elapsedWorldSec: Float
+        elapsedWorldSec: Float,
+        damageAlreadyApplied: Boolean = false
     ): Boolean {
         if (impactSpeedMps < 3.2f) return false
         val v = entity.vehicle
-        val impactEvent = damageSystem.applyImpact(v, impactSpeedMps)
+        val impactEvent = if (damageAlreadyApplied) null else damageSystem.applyImpact(v, impactSpeedMps)
         val damage = impactEvent?.damageApplied ?: 0f
         val severity = (impactSpeedMps / 18f).coerceIn(0.15f, 1.0f)
 

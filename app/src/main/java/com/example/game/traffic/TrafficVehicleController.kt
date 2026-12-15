@@ -2,6 +2,7 @@ package com.example.game.traffic
 
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.physics.VehicleCollisionResolution
 import com.example.game.vehicle.VehicleControlCommand
 import com.example.game.vehicle.VehicleDamageTier
 import com.example.game.vehicle.VehicleDriveType
@@ -33,6 +34,8 @@ class TrafficVehicleController(
     private val incidentManager: TrafficIncidentManager,
     private val physicsSystem: VehiclePhysicsSystem
 ) {
+    private val kinematicCollisionRes = VehicleCollisionResolution()
+
     /**
      * Steps physical motion, lane progress, intersection transitions, lights, and NPC driver choreography.
      * Returns impact speed in m/s if a notable collision occurred this frame.
@@ -48,10 +51,16 @@ class TrafficVehicleController(
         val v = entity.vehicle
         entity.prevPosition = v.position
 
+        // Consume any vehicle-to-vehicle impact already resolved against this traffic car by VehicleManager
+        val pendingImpact = v.pendingTrafficImpactSpeedMps
+        val pendingInvolvedPlayer = v.pendingTrafficImpactInvolvedPlayer
+        v.pendingTrafficImpactSpeedMps = 0f
+        v.pendingTrafficImpactInvolvedPlayer = false
+
         // 1. Handle parked & NPC driver entry/exit choreography before moving the vehicle
         if (entity.driverPhase != NpcDriverPhase.SEATED_DRIVING) {
             stepDriverChoreography(entity, dt, perception)
-            return 0f
+            return pendingImpact
         }
 
         // Ensure occupancy stays explicitly NPC_CONTROLLED while driving
@@ -66,7 +75,7 @@ class TrafficVehicleController(
         v.rightIndicatorOn = entity.wantsHazards || entity.wantsRightIndicator
         v.headlightsOn = true // Daylight running / golden-hour visibility for oncoming traffic
 
-        var impactSpeed = 0f
+        var impactSpeed = pendingImpact
 
         // 2. Step vehicle kinematics based on LOD tier
         if (entity.lodLevel.fullPhysics && !entity.inIntersectionTurn && entity.driverState != TrafficDriverState.PARK_VEHICLE) {
@@ -86,13 +95,16 @@ class TrafficVehicleController(
                 manualTransmission = false,
                 dt = dt
             )
-            impactSpeed = stepRes.impactSpeedMps
+            if (stepRes.impactSpeedMps > impactSpeed) impactSpeed = stepRes.impactSpeedMps
 
             // Update lane progress from real integrated world position
             updateLaneProgressFromWorldPosition(entity)
 
-            // Subtle lateral centering assist (prevents long-term physics drift onto sidewalks)
-            if (entity.targetLaneId == null && entity.driverState != TrafficDriverState.RECOVER_STUCK &&
+            // Subtle lateral centering assist — disabled during/after collisions so vehicles never clip back together
+            if (impactSpeed <= 0.1f &&
+                entity.targetLaneId == null &&
+                entity.driverState != TrafficDriverState.HANDLE_COLLISION &&
+                entity.driverState != TrafficDriverState.RECOVER_STUCK &&
                 entity.driverState != TrafficDriverState.EXIT_PARKING
             ) {
                 val lane = laneManager.getLane(entity.currentLaneId)
@@ -107,13 +119,20 @@ class TrafficVehicleController(
             }
 
             if (impactSpeed > 3.2f) {
-                val nearPlayerCar = playerVehicle != null &&
-                    playerVehicle.position.distanceTo(v.position) < (v.category.halfLength + playerVehicle.category.halfLength + 1.8f)
-                incidentManager.recordVehicleImpact(entity, impactSpeed, nearPlayerCar, elapsedWorldSec)
+                val nearPlayerCar = pendingInvolvedPlayer || (playerVehicle != null &&
+                    playerVehicle.position.distanceTo(v.position) < (v.category.halfLength + playerVehicle.category.halfLength + 1.8f))
+                incidentManager.recordVehicleImpact(
+                    entity = entity,
+                    impactSpeedMps = impactSpeed,
+                    involvedPlayer = nearPlayerCar,
+                    elapsedWorldSec = elapsedWorldSec,
+                    damageAlreadyApplied = stepRes.vehicleDamageApplied || pendingImpact >= 3.2f
+                )
             }
         } else {
             // MEDIUM/FAR LOD or smooth Bezier intersection turn / parking glide
-            impactSpeed = stepKinematicMotion(entity, dt, allVehicles, playerVehicle, elapsedWorldSec)
+            val kinImpact = stepKinematicMotion(entity, dt, allVehicles, playerVehicle, elapsedWorldSec, pendingImpact, pendingInvolvedPlayer)
+            if (kinImpact > impactSpeed) impactSpeed = kinImpact
         }
 
         // 3. Check intersection entry / exit & parking arrival transitions
@@ -129,7 +148,9 @@ class TrafficVehicleController(
         dt: Float,
         allVehicles: List<VehicleInstance>,
         playerVehicle: VehicleInstance?,
-        elapsedWorldSec: Float
+        elapsedWorldSec: Float,
+        pendingImpact: Float,
+        pendingInvolvedPlayer: Boolean
     ): Float {
         val v = entity.vehicle
         val cat = v.category
@@ -138,7 +159,11 @@ class TrafficVehicleController(
         val maxBrake = profile.comfortBrakeMps2 * 1.55f
 
         val curSpeed = v.forwardSpeedMps
-        val target = entity.targetSpeedMps
+        val target = if (entity.driverState == TrafficDriverState.HANDLE_COLLISION || pendingImpact > 0.5f || v.isEngineDisabled) {
+            0f
+        } else {
+            entity.targetSpeedMps
+        }
         val nextSpeed = when {
             target > curSpeed -> (curSpeed + maxAccel * dt).coerceAtMost(target)
             target < curSpeed -> (curSpeed - maxBrake * dt).coerceAtLeast(target)
@@ -147,13 +172,19 @@ class TrafficVehicleController(
 
         v.forwardSpeedMps = nextSpeed
         v.lateralSpeedMps = 0f
-        v.engineRunning = cat.hasEngine && v.damageTier != VehicleDamageTier.ENGINE_DISABLED
+        v.engineRunning = cat.hasEngine && !v.isEngineDisabled
         v.brakeLightsOn = (target < curSpeed - 0.5f) || (abs(nextSpeed) < 0.25f && entity.desiredBrake > 0.3f)
         v.reverseLightsOn = nextSpeed < -0.1f
 
         val travelDist = nextSpeed * dt
 
-        if (entity.driverState == TrafficDriverState.PARK_VEHICLE ||
+        if (entity.driverState == TrafficDriverState.HANDLE_COLLISION || pendingImpact > 0.5f) {
+            // Do not snap back onto lane rails while recovering from a collision
+            val decelX = v.position.x + v.velocity.x * dt * 0.35f
+            val decelZ = v.position.z + v.velocity.z * dt * 0.35f
+            val decelY = world.getTerrainHeight(decelX, decelZ)
+            v.position = Vec3(decelX, decelY, decelZ)
+        } else if (entity.driverState == TrafficDriverState.PARK_VEHICLE ||
             entity.driverState == TrafficDriverState.EXIT_PARKING
         ) {
             val spot = entity.targetParkingSpotId?.let { parkingManager.getSpot(it) }
@@ -268,21 +299,55 @@ class TrafficVehicleController(
             v.leanDeg = 0f
         }
 
-        // Check player-vs-kinematic-traffic impact when near player vehicle
-        var impactSpeed = 0f
-        if (playerVehicle != null && playerVehicle.id != v.id) {
-            val dx = playerVehicle.position.x - v.position.x
-            val dz = playerVehicle.position.z - v.position.z
-            val minSep = (cat.halfWidth + playerVehicle.category.halfWidth) * 1.05f
-            val dSq = dx * dx + dz * dz
-            if (dSq < minSep * minSep && dSq > 1e-4f) {
-                val relVx = playerVehicle.velocity.x - v.velocity.x
-                val relVz = playerVehicle.velocity.z - v.velocity.z
-                impactSpeed = sqrt(relVx * relVx + relVz * relVz)
-                if (impactSpeed > 3.2f) {
-                    incidentManager.recordVehicleImpact(entity, impactSpeed, involvedPlayer = true, elapsedWorldSec = elapsedWorldSec)
+        // Exact 2D SAT OBB separation & impact resolution against player, parked, and other traffic vehicles
+        var impactSpeed = pendingImpact
+        var involvedPlayer = pendingInvolvedPlayer
+        var separatedAny = false
+        val solver = physicsSystem.vehicleCollisionSolver
+
+        for (iter in 0 until 2) {
+            var hitIter = false
+            for (i in allVehicles.indices) {
+                val other = allVehicles[i]
+                if (other === v) continue
+                val hit = solver.resolvePair(
+                    a = v,
+                    b = other,
+                    worldMinBound = -WorldManager.WORLD_HALF_EXTENT,
+                    worldMaxBound = WorldManager.WORLD_HALF_EXTENT,
+                    applyDamage = true,
+                    out = kinematicCollisionRes
+                )
+                if (hit) {
+                    hitIter = true
+                    separatedAny = true
+                    if (kinematicCollisionRes.normalClosingSpeedMps > impactSpeed) {
+                        impactSpeed = kinematicCollisionRes.normalClosingSpeedMps
+                    }
+                    if (playerVehicle != null && other.id == playerVehicle.id) {
+                        involvedPlayer = true
+                    }
                 }
             }
+            if (!hitIter) break
+        }
+
+        if (separatedAny) {
+            val ny = world.getTerrainHeight(v.position.x, v.position.z)
+            v.position = Vec3(v.position.x, ny, v.position.z)
+            if (!entity.inIntersectionTurn) {
+                updateLaneProgressFromWorldPosition(entity)
+            }
+        }
+
+        if (impactSpeed > 3.2f) {
+            incidentManager.recordVehicleImpact(
+                entity = entity,
+                impactSpeedMps = impactSpeed,
+                involvedPlayer = involvedPlayer,
+                elapsedWorldSec = elapsedWorldSec,
+                damageAlreadyApplied = true
+            )
         }
         return impactSpeed
     }
@@ -449,9 +514,13 @@ class TrafficVehicleController(
                 if (entity.driverPhaseTimerSec >= 0.45f) {
                     v.doorOpenAmount = 0f
                     v.driverNpcId = entity.driverNpcId
-                    v.occupancyState = VehicleOccupancyState.NPC_CONTROLLED
-                    v.engineRunning = v.category.hasEngine
-                    v.handbrakeActive = false
+                    v.occupancyState = if (v.isEngineDisabled) {
+                        VehicleOccupancyState.DISABLED_DAMAGED
+                    } else {
+                        VehicleOccupancyState.NPC_CONTROLLED
+                    }
+                    v.engineRunning = v.category.hasEngine && !v.isEngineDisabled
+                    v.handbrakeActive = v.isEngineDisabled
                     entity.driverPhase = NpcDriverPhase.SEATED_DRIVING
                     entity.driverPhaseTimerSec = 0f
                     parkingManager.releaseByTrafficId(entity.trafficId)
@@ -466,9 +535,9 @@ class TrafficVehicleController(
                     val lane = spot?.let { laneManager.getLane(it.linkedLaneId) }
                     val clearToMerge = spot == null || lane == null ||
                         perception.isPointClearOfVehicles(spot.exitPos.x, spot.exitPos.z, 6.5f, v.id)
-                    if (clearToMerge) {
+                    if (clearToMerge && !v.isEngineDisabled) {
                         v.occupancyState = VehicleOccupancyState.NPC_CONTROLLED
-                        v.engineRunning = v.category.hasEngine
+                        v.engineRunning = v.category.hasEngine && !v.isEngineDisabled
                         v.handbrakeActive = false
                         entity.driverPhase = NpcDriverPhase.SEATED_DRIVING
                         parkingManager.releaseByTrafficId(entity.trafficId)

@@ -62,39 +62,90 @@ class AssetManager {
     /**
      * Rebuilds procedural PBR textures when the user changes Texture Quality in Settings,
      * preserving shared geometry VBOs with zero scene interruption.
+     *
+     * Phase 3.3.4-R7: Reuses pixel/luma/detail scratch buffers across all 20 textures, scales
+     * each albedo bitmap at most once, and steps down gracefully if [OutOfMemoryError] occurs.
      */
     fun rebuildTextures(textureQuality: QualityTier) {
+        var attemptQuality = textureQuality
+        while (true) {
+            try {
+                rebuildTexturesInternal(attemptQuality)
+                return
+            } catch (_: OutOfMemoryError) {
+                deleteTextureSet()
+                attemptQuality = when (attemptQuality) {
+                    QualityTier.ULTRA, QualityTier.HIGH -> QualityTier.MEDIUM
+                    QualityTier.MEDIUM -> QualityTier.LOW
+                    QualityTier.LOW -> return
+                }
+            }
+        }
+    }
+
+    private fun rebuildTexturesInternal(textureQuality: QualityTier) {
         deleteTextureSet()
         activeTextureQuality = textureQuality
 
         val albedoSize = textureSizeForQuality(textureQuality)
         val detailSize = detailMapSizeForQuality(textureQuality)
-        val buildDetailMaps = textureQuality.level >= QualityTier.MEDIUM.level
+        val buildDetailMaps = textureQuality.level >= QualityTier.MEDIUM.level && detailSize > 0
 
         defaultFlatNormalTex = uploadSolidTexture(128, 128, 255)
         defaultPbrTex = uploadSolidTexture(210, 12, 245) // Rough=0.82, Metal=0.05, AO=0.96
 
+        // Reusable scratch buffers eliminate ~34 transient 256 KB allocations & GC pauses
+        val detailPixelCount = if (buildDetailMaps) detailSize * detailSize else 0
+        val scratchSrcPixels = if (buildDetailMaps) IntArray(detailPixelCount) else null
+        val scratchLuma = if (buildDetailMaps) FloatArray(detailPixelCount) else null
+        val scratchOutPixels = if (buildDetailMaps) IntArray(detailPixelCount) else null
+        val reusableDetailBmp = if (buildDetailMaps) {
+            Bitmap.createBitmap(detailSize, detailSize, Bitmap.Config.ARGB_8888)
+        } else {
+            null
+        }
+
         var totalBytes = 64L
-        TextureType.entries.forEach { type ->
-            val albedoBmp = generateAlbedoBitmap(type, albedoSize)
-            albedoTextures[type] = uploadBitmapTexture(albedoBmp)
-            totalBytes += estimateMipmappedRgbaBytes(albedoSize)
+        try {
+            TextureType.entries.forEach { type ->
+                val albedoBmp = generateAlbedoBitmap(type, albedoSize)
+                try {
+                    albedoTextures[type] = uploadBitmapTexture(albedoBmp)
+                    totalBytes += estimateMipmappedRgbaBytes(albedoSize)
 
-            if (buildDetailMaps && needsDetailedMaps(type)) {
-                val normalBmp = generateNormalFromAlbedo(albedoBmp, detailSize, normalStrengthFor(type))
-                normalTextures[type] = uploadBitmapTexture(normalBmp)
-                normalBmp.recycle()
-                totalBytes += estimateMipmappedRgbaBytes(detailSize)
+                    if (buildDetailMaps && needsDetailedMaps(type) &&
+                        scratchSrcPixels != null && scratchLuma != null &&
+                        scratchOutPixels != null && reusableDetailBmp != null
+                    ) {
+                        val scaled = if (albedoBmp.width == detailSize) {
+                            albedoBmp
+                        } else {
+                            Bitmap.createScaledBitmap(albedoBmp, detailSize, detailSize, true)
+                        }
+                        scaled.getPixels(scratchSrcPixels, 0, detailSize, 0, 0, detailSize, detailSize)
+                        if (scaled !== albedoBmp) scaled.recycle()
 
-                val pbrBmp = generatePackedPbrBitmap(type, albedoBmp, detailSize)
-                pbrTextures[type] = uploadBitmapTexture(pbrBmp)
-                pbrBmp.recycle()
-                totalBytes += estimateMipmappedRgbaBytes(detailSize)
-            } else {
-                normalTextures[type] = defaultFlatNormalTex
-                pbrTextures[type] = uploadSolidPbrForType(type)
+                        computeLumaInto(scratchSrcPixels, scratchLuma)
+
+                        fillNormalPixels(scratchLuma, scratchOutPixels, detailSize, normalStrengthFor(type))
+                        reusableDetailBmp.setPixels(scratchOutPixels, 0, detailSize, 0, 0, detailSize, detailSize)
+                        normalTextures[type] = uploadBitmapTexture(reusableDetailBmp)
+                        totalBytes += estimateMipmappedRgbaBytes(detailSize)
+
+                        fillPackedPbrPixels(type, scratchLuma, scratchOutPixels)
+                        reusableDetailBmp.setPixels(scratchOutPixels, 0, detailSize, 0, 0, detailSize, detailSize)
+                        pbrTextures[type] = uploadBitmapTexture(reusableDetailBmp)
+                        totalBytes += estimateMipmappedRgbaBytes(detailSize)
+                    } else {
+                        normalTextures[type] = defaultFlatNormalTex
+                        pbrTextures[type] = uploadSolidPbrForType(type)
+                    }
+                } finally {
+                    albedoBmp.recycle()
+                }
             }
-            albedoBmp.recycle()
+        } finally {
+            reusableDetailBmp?.recycle()
         }
         estimatedTextureBytes = totalBytes
     }
@@ -511,25 +562,26 @@ class AssetManager {
         return bmp
     }
 
-    /**
-     * Derives a seamless tileable tangent-space normal map via Sobel height gradient from the albedo bitmap.
-     */
-    private fun generateNormalFromAlbedo(src: Bitmap, outSize: Int, strength: Float): Bitmap {
-        val scaled = if (src.width == outSize) src else Bitmap.createScaledBitmap(src, outSize, outSize, true)
-        val pixels = IntArray(outSize * outSize)
-        scaled.getPixels(pixels, 0, outSize, 0, 0, outSize, outSize)
-        if (scaled !== src) scaled.recycle()
-
-        val luma = FloatArray(outSize * outSize)
-        for (i in pixels.indices) {
-            val c = pixels[i]
+    private fun computeLumaInto(srcPixels: IntArray, lumaOut: FloatArray) {
+        for (i in srcPixels.indices) {
+            val c = srcPixels[i]
             val r = (c shr 16) and 0xFF
             val g = (c shr 8) and 0xFF
             val b = c and 0xFF
-            luma[i] = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+            lumaOut[i] = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
         }
+    }
 
-        val outPixels = IntArray(outSize * outSize)
+    /**
+     * Derives a seamless tileable tangent-space normal map via Sobel height gradient
+     * directly into a reusable [outPixels] scratch array (zero per-texture allocation).
+     */
+    private fun fillNormalPixels(
+        luma: FloatArray,
+        outPixels: IntArray,
+        outSize: Int,
+        strength: Float
+    ) {
         val mask = outSize - 1
         for (y in 0 until outSize) {
             val ym = (y - 1) and mask
@@ -557,35 +609,25 @@ class AssetManager {
                 outPixels[row + x] = (0xFF shl 24) or (cr shl 16) or (cg shl 8) or cb
             }
         }
-
-        val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-        outBmp.setPixels(outPixels, 0, outSize, 0, 0, outSize, outSize)
-        return outBmp
     }
 
     /**
-     * Generates a packed PBR surface texture: R = Roughness, G = Metallic, B = Ambient Occlusion.
+     * Generates a packed PBR surface texture: R = Roughness, G = Metallic, B = Ambient Occlusion
+     * directly into a reusable [outPixels] scratch array using precomputed [luma].
      */
-    private fun generatePackedPbrBitmap(type: TextureType, src: Bitmap, outSize: Int): Bitmap {
-        val scaled = if (src.width == outSize) src else Bitmap.createScaledBitmap(src, outSize, outSize, true)
-        val pixels = IntArray(outSize * outSize)
-        scaled.getPixels(pixels, 0, outSize, 0, 0, outSize, outSize)
-        if (scaled !== src) scaled.recycle()
-
+    private fun fillPackedPbrPixels(
+        type: TextureType,
+        luma: FloatArray,
+        outPixels: IntArray
+    ) {
         val (baseRough, baseMetal, baseAo) = materialDefaults(type)
-        val outPixels = IntArray(outSize * outSize)
-        for (i in pixels.indices) {
-            val c = pixels[i]
-            val r = ((c shr 16) and 0xFF) / 255f
-            val g = ((c shr 8) and 0xFF) / 255f
-            val b = (c and 0xFF) / 255f
-            val lum = 0.299f * r + 0.587f * g + 0.114f * b
-
-            // Glass windows on commercial facades have very low roughness & metallic mullion frames
+        val isGlass = type == TextureType.GLASS_COMMERCIAL
+        for (i in luma.indices) {
+            val lum = luma[i]
             val rough: Float
             val metal: Float
             val ao: Float
-            if (type == TextureType.GLASS_COMMERCIAL) {
+            if (isGlass) {
                 val isFrame = lum < 0.24f
                 rough = if (isFrame) 0.42f else 0.14f
                 metal = if (isFrame) 0.65f else 0.18f
@@ -602,10 +644,6 @@ class AssetManager {
             val cb = (ao * 255f).toInt().coerceIn(0, 255)
             outPixels[i] = (0xFF shl 24) or (cr shl 16) or (cg shl 8) or cb
         }
-
-        val outBmp = Bitmap.createBitmap(outSize, outSize, Bitmap.Config.ARGB_8888)
-        outBmp.setPixels(outPixels, 0, outSize, 0, 0, outSize, outSize)
-        return outBmp
     }
 
     private fun uploadSolidTexture(r: Int, g: Int, b: Int): Int {

@@ -1,11 +1,13 @@
 package com.example.game.npc
 
 import com.example.game.math.Vec3
+import com.example.game.physics.OrientedBoxCollider
+import com.example.game.physics.PedestrianCollisionSpec
+import com.example.game.physics.VehicleCollisionSpecs
 import com.example.game.player.CharacterAppearance
 import com.example.game.vehicle.VehicleInstance
 import com.example.game.world.DistrictId
 import com.example.game.world.WorldManager
-import kotlin.math.sqrt
 
 /**
  * Phase 3.1 Safe Pedestrian Spawn & Validation Engine:
@@ -22,6 +24,7 @@ class NpcSpawnManager(
 ) {
     private var nextNpcId: Int = 1001
     private var spawnSeedCounter: Int = 31337
+    private val spawnObbScratch = OrientedBoxCollider()
 
     /**
      * Attempts to spawn one validated pedestrian into [slot] around [playerPos].
@@ -221,18 +224,24 @@ class NpcSpawnManager(
     }
 
     private fun isClearOfVehicles(x: Float, z: Float, vehicles: List<VehicleInstance>): Boolean {
+        val margin = PedestrianCollisionSpec.DEFAULT.pedestrianRadiusMeters +
+            PedestrianCollisionSpec.DEFAULT.safeSpawnVehicleMarginMeters
         for (i in vehicles.indices) {
             val v = vehicles[i]
+            val profile = VehicleCollisionSpecs.forCategory(v.category)
+            val broadR = profile.halfLength + profile.halfWidth + margin + 0.35f
             val dx = x - v.position.x
             val dz = z - v.position.z
-            val minR = maxOf(v.category.halfWidth, v.category.halfLength) + 1.8f
-            if (dx * dx + dz * dz < minR * minR) return false
+            if (dx * dx + dz * dz > broadR * broadR) continue
+            VehicleCollisionSpecs.buildCollider(v, spawnObbScratch)
+            if (spawnObbScratch.intersectsCircleXZ(x, z, margin)) return false
         }
         return true
     }
 
     private fun isClearOfNpcs(x: Float, z: Float, pool: List<NpcInstance>): Boolean {
-        val minDistSq = 2.6f * 2.6f
+        val minDist = PedestrianCollisionSpec.DEFAULT.safeSpawnNpcMinDistMeters
+        val minDistSq = minDist * minDist
         for (i in pool.indices) {
             val other = pool[i]
             if (!other.active) continue

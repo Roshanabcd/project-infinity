@@ -1,5 +1,8 @@
 package com.example.game.player
 
+import com.example.game.audio.CharacterFootstepAudioSpec
+import com.example.game.audio.FootSide
+import com.example.game.audio.MovementGait
 import com.example.game.gltf.GltfAsset
 import com.example.game.gltf.SkeletalAnimator
 import com.example.game.math.MathUtil
@@ -92,7 +95,9 @@ data class HumanoidPose(
 data class AnimationUpdateResult(
     val pose: HumanoidPose,
     val footstepTriggered: Boolean,
-    val isHeavyStep: Boolean
+    val isHeavyStep: Boolean,
+    val footSide: FootSide = FootSide.LEFT,
+    val movementGait: MovementGait = MovementGait.WALK
 )
 
 /**
@@ -115,7 +120,8 @@ class AnimationManager {
 
     private var idleTime: Float = 0f
     private var stridePhase: Float = 0f
-    private var lastStrideHalfCycle: Int = 0
+    private var fallbackPrevPhaseNorm: Float = 0f
+    private var lastFootSide: FootSide = FootSide.LEFT
 
     fun bindGltfAsset(asset: GltfAsset) {
         val animator = SkeletalAnimator(asset)
@@ -128,7 +134,8 @@ class AnimationManager {
         currentPose = HumanoidPose()
         idleTime = 0f
         stridePhase = 0f
-        lastStrideHalfCycle = 0
+        fallbackPrevPhaseNorm = 0f
+        lastFootSide = FootSide.LEFT
         skeletalAnimator?.clearVehicleIk()
         skeletalAnimator?.setGroundSlopePitch(0f)
         skeletalAnimator?.playClip("idle", blendTimeSec = 0.05f, loop = true)
@@ -170,6 +177,7 @@ class AnimationManager {
         idleTime += safeDt
 
         val isHeavyStep = targetState == AnimationState.SPRINT || targetState == AnimationState.RUN
+        val movementGait = resolveMovementGait(targetState)
         val isLocomotion = targetState == AnimationState.WALK ||
             targetState == AnimationState.WALK_BACKWARD ||
             targetState == AnimationState.WALK_LEFT ||
@@ -182,6 +190,7 @@ class AnimationManager {
         // Drive real glTF 2.0 SkeletalAnimator when bound
         val animator = skeletalAnimator
         var footstepTriggered = false
+        var footSide = lastFootSide
         if (animator != null) {
             if (stateChanged) {
                 val blendTime = when (targetState) {
@@ -211,15 +220,47 @@ class AnimationManager {
                 isLocomotionStride = isLocomotion && grounded,
                 groundAligned = useGroundAlign
             )
+            if (footstepTriggered) {
+                footSide = animator.lastFootstepSide
+                lastFootSide = footSide
+            }
         } else {
-            // Diagnostic fallback procedural pose evaluation
-            if (isLocomotion) {
-                stridePhase += max(horizontalSpeed, 0.8f) * 2.2f * safeDt
-                val half = (stridePhase / PI.toFloat()).toInt()
-                if (half != lastStrideHalfCycle) {
-                    lastStrideHalfCycle = half
-                    footstepTriggered = true
+            // Diagnostic fallback procedural pose evaluation aligned to the same 0.25 (L) / 0.75 (R) heel strikes
+            if (isLocomotion && grounded) {
+                val clipDurSec = when (targetState) {
+                    AnimationState.SPRINT -> 0.46f
+                    AnimationState.RUN -> 0.58f
+                    AnimationState.JOG -> 0.72f
+                    AnimationState.CROUCH_WALK -> 0.95f
+                    else -> 1.00f
                 }
+                val speedScale = if (targetState.nominalSpeed > 0.1f) {
+                    (horizontalSpeed / targetState.nominalSpeed).coerceIn(0.45f, 1.55f)
+                } else 1.0f
+                stridePhase = (stridePhase + (2f * PI.toFloat() * safeDt * speedScale / clipDurSec)) % (2f * PI.toFloat())
+                val currNorm = (stridePhase / (2f * PI.toFloat())).coerceIn(0f, 1f)
+                if (SkeletalAnimator.crossedPhaseMarker(
+                        fallbackPrevPhaseNorm,
+                        currNorm,
+                        CharacterFootstepAudioSpec.LEFT_HEEL_STRIKE_PHASE
+                    )
+                ) {
+                    footstepTriggered = true
+                    footSide = FootSide.LEFT
+                    lastFootSide = FootSide.LEFT
+                } else if (SkeletalAnimator.crossedPhaseMarker(
+                        fallbackPrevPhaseNorm,
+                        currNorm,
+                        CharacterFootstepAudioSpec.RIGHT_HEEL_STRIKE_PHASE
+                    )
+                ) {
+                    footstepTriggered = true
+                    footSide = FootSide.RIGHT
+                    lastFootSide = FootSide.RIGHT
+                }
+                fallbackPrevPhaseNorm = currNorm
+            } else {
+                fallbackPrevPhaseNorm = (stridePhase / (2f * PI.toFloat())).coerceIn(0f, 1f)
             }
             updateFallbackPose(targetState, horizontalSpeed, safeDt)
         }
@@ -227,8 +268,20 @@ class AnimationManager {
         return AnimationUpdateResult(
             pose = currentPose,
             footstepTriggered = footstepTriggered,
-            isHeavyStep = isHeavyStep
+            isHeavyStep = isHeavyStep,
+            footSide = footSide,
+            movementGait = movementGait
         )
+    }
+
+    companion object {
+        fun resolveMovementGait(state: AnimationState): MovementGait = when (state) {
+            AnimationState.CROUCH_WALK, AnimationState.CROUCH_IDLE -> MovementGait.CROUCH
+            AnimationState.JOG -> MovementGait.JOG
+            AnimationState.RUN -> MovementGait.RUN
+            AnimationState.SPRINT -> MovementGait.SPRINT
+            else -> MovementGait.WALK
+        }
     }
 
     /**

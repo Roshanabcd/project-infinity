@@ -54,7 +54,8 @@ class VehicleManager(
     val cameraManager = VehicleCameraManager()
     val animationManager = VehicleAnimationManager()
     val audioManager = VehicleAudioManager(enableHardwarePlayback = enableAudioHardware)
-    val controller = VehicleController(audioManager)
+    val controller = VehicleController(audioManager, damageSystem)
+    private var disabledAccelFeedbackCooldownSec: Float = 0f
 
     private val _vehicles = ArrayList<VehicleInstance>()
     val vehicles: List<VehicleInstance> get() = _vehicles
@@ -146,6 +147,10 @@ class VehicleManager(
         vehicle.hasBeenModifiedByPlayer = true
     }
 
+    fun repairVehicleOnly(vehicle: VehicleInstance) {
+        damageSystem.repairVehicle(vehicle)
+    }
+
     fun repairAndResetAppearance(vehicle: VehicleInstance) {
         damageSystem.repairVehicle(vehicle)
         vehicle.appearance = VehicleAppearance(
@@ -173,7 +178,9 @@ class VehicleManager(
             if ((safePos - seated.position).lengthXZ() > 1.5f) {
                 seated.position = safePos
             }
-            controller.restoreSeatedImmediate(seated)
+            val savedEntry = section.modifiedVehicles.firstOrNull { it.id == seated.id }
+            val savedEngineState = VehicleEngineState.fromName(savedEntry?.engineStateName)
+            controller.restoreSeatedImmediate(seated, savedEngineState)
             cameraManager.snapToVehicle(seated, VehicleCameraMode.CHASE_FAR)
         }
         return seated
@@ -202,7 +209,7 @@ class VehicleManager(
         }
 
         // 1. Update enter/exit transition state machine
-        val transition = controller.updateTransition(safeDt, worldManager)
+        val transition = controller.updateTransition(safeDt, worldManager, collisionFleet)
         if (transition.bannerMessage != null) banner = transition.bannerMessage
 
         val active = controller.activeVehicle
@@ -210,7 +217,11 @@ class VehicleManager(
         val activeRadiusSq = PHYSICS_ACTIVATION_RADIUS_METERS * PHYSICS_ACTIVATION_RADIUS_METERS
 
         // 2. Consume driving input & step active vehicle physics
+        if (disabledAccelFeedbackCooldownSec > 0f) {
+            disabledAccelFeedbackCooldownSec = (disabledAccelFeedbackCooldownSec - safeDt).coerceAtLeast(0f)
+        }
         if (active != null && controller.isSeatedDriving) {
+            damageSystem.synchronizeVehicleState(active)
             val frameInput = inputManager.consumeFrameInput(settings.drivingSteerSensitivity)
 
             if (frameInput.exitVehiclePressed) {
@@ -232,9 +243,41 @@ class VehicleManager(
                     audioManager.playHorn(active.category)
                     hornTriggeredAt = active.position
                 }
+                if (frameInput.toggleIgnitionPressed && active.category.hasEngine) {
+                    banner = when (damageSystem.toggleIgnition(active)) {
+                        EngineIgnitionOutcome.STARTED -> {
+                            audioManager.playStartup(active.category.soundProfile)
+                            audioManager.startEngineLoop(active.category.soundProfile)
+                            "${active.category.displayName} · Engine On"
+                        }
+                        EngineIgnitionOutcome.STOPPED -> {
+                            audioManager.stopEngineLoop()
+                            audioManager.playShutdown()
+                            "${active.category.displayName} · Engine Off"
+                        }
+                        EngineIgnitionOutcome.FAILED_DISABLED -> {
+                            audioManager.stopEngineLoop()
+                            audioManager.playStarterFail()
+                            "${active.category.displayName} · Engine Disabled (${active.health.toInt()}%) — Tap Recover or visit Garage"
+                        }
+                        EngineIgnitionOutcome.NOT_APPLICABLE_BICYCLE -> null
+                    }
+                }
                 if (frameInput.recoverVehiclePressed) {
-                    damageSystem.recoverVehicle(active, worldManager)
-                    banner = "${active.category.displayName} recovered to safe road"
+                    val rec = damageSystem.recoverVehicleDetailed(active, worldManager, collisionFleet)
+                    if (rec.engineRestarted) {
+                        audioManager.playStartup(active.category.soundProfile)
+                        audioManager.startEngineLoop(active.category.soundProfile)
+                    }
+                    banner = when {
+                        rec.wasEngineDisabled && rec.engineRestarted ->
+                            "${active.category.displayName} recovered · Engine restarted (${rec.healthAfter.toInt()}%)"
+                        rec.healthAfter > rec.healthBefore + 0.5f ->
+                            "${active.category.displayName} recovered & patched (${rec.healthAfter.toInt()}%)"
+                        else ->
+                            "${active.category.displayName} recovered to safe road"
+                    }
+                    disabledAccelFeedbackCooldownSec = 0f
                 }
                 if (settings.manualTransmission && active.category.hasEngine) {
                     if (frameInput.shiftUpPressed && active.currentGear < 6) {
@@ -244,6 +287,25 @@ class VehicleManager(
                     if (frameInput.shiftDownPressed && active.currentGear > -1) {
                         active.currentGear = if (active.currentGear == 1) -1 else active.currentGear - 1
                         audioManager.playGearShift()
+                    }
+                }
+
+                // Clear, non-spammy feedback if player holds throttle while engine is disabled or manually off
+                if (active.category.hasEngine &&
+                    frameInput.command.throttle > 0.25f &&
+                    !active.canAccelerate &&
+                    disabledAccelFeedbackCooldownSec <= 0f
+                ) {
+                    disabledAccelFeedbackCooldownSec = damageSystem.spec.disabledAccelFeedbackCooldownSec
+                    if (active.isEngineDisabled) {
+                        audioManager.playStarterFail()
+                        if (banner == null) {
+                            banner = "Engine Disabled · Tap Recover or visit Garage"
+                        }
+                    } else if (active.engineState == VehicleEngineState.OFF) {
+                        if (banner == null) {
+                            banner = "Engine Off · Tap Ignition to start"
+                        }
                     }
                 }
 
@@ -257,7 +319,7 @@ class VehicleManager(
                 )
                 distanceDriven = (active.position - prevPos).lengthXZ()
 
-                if (stepRes.gearChanged && active.category.hasEngine) {
+                if (stepRes.gearChanged && active.category.hasEngine && active.engineRunning) {
                     audioManager.playGearShift()
                 }
                 if (stepRes.skidding) {
@@ -265,10 +327,16 @@ class VehicleManager(
                 }
                 if (stepRes.impactSpeedMps > 2.4f) {
                     audioManager.playCollision(stepRes.impactSpeedMps)
-                    val dmgEvent = damageSystem.applyImpact(active, stepRes.impactSpeedMps)
-                    if (dmgEvent?.engineJustFailed == true) {
-                        audioManager.stopEngineLoop()
-                        banner = "Engine disabled! Tap Recover or visit Garage"
+                    val staticDmgEvent = if (stepRes.staticImpactSpeedMps > 2.4f) {
+                        damageSystem.applyImpact(active, stepRes.staticImpactSpeedMps)
+                    } else {
+                        null
+                    }
+                    if (stepRes.vehicleEngineJustFailed || staticDmgEvent?.engineJustFailed == true) {
+                        damageSystem.synchronizeVehicleState(active)
+                        audioManager.playEngineFail()
+                        banner = "${active.category.displayName} · Engine Disabled! Tap Recover or visit Garage"
+                        disabledAccelFeedbackCooldownSec = damageSystem.spec.disabledAccelFeedbackCooldownSec
                     }
                 }
 
@@ -342,12 +410,15 @@ class VehicleManager(
         val refPos = active?.position ?: playerPos
         val nearGarage = isNearGarageBay(refPos) && (active != null || nearby != null)
 
+        val activeMaxRpm = active?.let { VehicleHealthRecoverySpec.profileFor(it.category).redlineRpm } ?: 7500f
         _telemetry.value = VehicleHudTelemetry(
             inVehicle = controller.isInOrTransitioningVehicle,
             enterExitPhase = controller.phase,
             nearbyVehicleId = nearby?.id,
             nearbyVehicleName = nearby?.category?.displayName,
             nearbyVehicleCategory = nearby?.category,
+            nearbyVehicleEngineDisabled = nearby?.isEngineDisabled ?: false,
+            nearbyVehicleHealth = nearby?.health ?: 100f,
             nearGarageBay = nearGarage,
             activeVehicleId = active?.id,
             activeVehicleName = active?.category?.displayName ?: "",
@@ -355,9 +426,10 @@ class VehicleManager(
             speedKmh = active?.speedKmh?.toInt() ?: 0,
             gearLabel = active?.gearLabel() ?: "1",
             engineRpm = active?.engineRpm ?: 0f,
-            maxRpm = if (active?.category?.hasEngine == false) 120f else 7500f,
+            maxRpm = activeMaxRpm,
             health = active?.health ?: 100f,
             damageTier = active?.damageTier ?: VehicleDamageTier.PRISTINE,
+            engineState = active?.engineState ?: VehicleEngineState.OFF,
             engineRunning = active?.engineRunning ?: false,
             headlightsOn = active?.headlightsOn ?: false,
             hazardsOn = active?.hazardsOn ?: false,
@@ -379,8 +451,18 @@ class VehicleManager(
 
     fun onResume() {
         val active = controller.activeVehicle
-        if (active != null && controller.isSeatedDriving && (active.engineRunning || !active.category.hasEngine)) {
-            audioManager.startEngineLoop(active.category.soundProfile)
+        if (active != null && controller.isSeatedDriving) {
+            damageSystem.synchronizeVehicleState(active)
+            val shouldRunAudio = if (active.category.hasEngine) {
+                active.engineState == VehicleEngineState.RUNNING && active.engineRunning && !active.isEngineDisabled
+            } else {
+                true
+            }
+            if (shouldRunAudio) {
+                audioManager.startEngineLoop(active.category.soundProfile)
+            } else {
+                audioManager.stopEngineLoop()
+            }
         }
     }
 

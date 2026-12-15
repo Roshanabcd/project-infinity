@@ -14,6 +14,7 @@ data class VehicleFrameInput(
     val shiftDownPressed: Boolean = false,
     val exitVehiclePressed: Boolean = false,
     val recoverVehiclePressed: Boolean = false,
+    val toggleIgnitionPressed: Boolean = false,
     val cameraLookYawDelta: Float = 0f,
     val cameraLookPitchDelta: Float = 0f
 )
@@ -55,6 +56,7 @@ class VehicleInputManager {
     private val shiftDownLatch = AtomicBoolean(false)
     private val exitLatch = AtomicBoolean(false)
     private val recoverLatch = AtomicBoolean(false)
+    private val toggleIgnitionLatch = AtomicBoolean(false)
 
     // Camera orbit look delta accumulator
     private var lookDeltaX = 0f
@@ -121,6 +123,7 @@ class VehicleInputManager {
     fun triggerShiftDown() { shiftDownLatch.set(true) }
     fun triggerExitVehicle() { exitLatch.set(true) }
     fun triggerRecoverVehicle() { recoverLatch.set(true) }
+    fun triggerToggleIgnition() { toggleIgnitionLatch.set(true) }
 
     fun addCameraLookDelta(dx: Float, dy: Float) = synchronized(lock) {
         lookDeltaX += dx
@@ -166,6 +169,7 @@ class VehicleInputManager {
             shiftDownPressed = shiftDownLatch.getAndSet(false),
             exitVehiclePressed = exitLatch.getAndSet(false),
             recoverVehiclePressed = recoverLatch.getAndSet(false),
+            toggleIgnitionPressed = toggleIgnitionLatch.getAndSet(false),
             cameraLookYawDelta = dx,
             cameraLookPitchDelta = dy
         )
@@ -196,5 +200,6 @@ class VehicleInputManager {
         shiftDownLatch.set(false)
         exitLatch.set(false)
         recoverLatch.set(false)
+        toggleIgnitionLatch.set(false)
     }
 }

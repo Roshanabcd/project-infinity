@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "specId": "vehicle_health_recovery_v1",
+  "revision": "PHASE-3.3.4-R5",
+  "units": "percent_mps_rpm_seconds_meters",
+  "relatedSpecs": [
+    "specs/vehicle_collision_specs.json",
+    "specs/motorcycle_physics_spec.json",
+    "specs/vehicle_impact_specs.json"
+  ],
+  "healthRange": {
+    "minHealth": 0.0,
+    "maxHealth": 100.0
+  },
+  "damageTierThresholds": {
+    "pristineMinHealth": 88.0,
+    "lightMinHealth": 65.0,
+    "moderateMinHealth": 35.0,
+    "severeMinHealthAboveFailure": true
+  },
+  "damageTierMultipliers": {
+    "PRISTINE": {
+      "speedMultiplier": 1.0,
+      "accelMultiplier": 1.0,
+      "smokeIntensity": 0.0
+    },
+    "LIGHT": {
+      "speedMultiplier": 0.95,
+      "accelMultiplier": 0.93,
+      "smokeIntensity": 0.0
+    },
+    "MODERATE": {
+      "speedMultiplier": 0.82,
+      "accelMultiplier": 0.78,
+      "smokeIntensity": 0.35
+    },
+    "SEVERE": {
+      "speedMultiplier": 0.58,
+      "accelMultiplier": 0.52,
+      "smokeIntensity": 0.75
+    },
+    "ENGINE_DISABLED": {
+      "speedMultiplier": 0.18,
+      "accelMultiplier": 0.0,
+      "smokeIntensity": 1.0
+    }
+  },
+  "staticImpactDamage": {
+    "minDamageImpactSpeedMps": 4.2,
+    "damagePerMps": 2.65,
+    "minAppliedDamage": 1.5,
+    "maxSingleImpactDamage": 38.0
+  },
+  "recoveryAndRepair": {
+    "roadsideRecoveryTargetHealth": 55.0,
+    "fullGarageRepairHealth": 100.0,
+    "recoveryVehicleClearanceMeters": 0.85,
+    "recoverySearchRadiiMeters": [0.0, 2.8, 5.2, 8.0, 11.5],
+    "recoveryRestartsSeatedEngine": true,
+    "disableActivatesHazards": true,
+    "disabledAccelFeedbackCooldownSec": 2.4
+  },
+  "engineStates": [
+    "OFF",
+    "RUNNING",
+    "DISABLED",
+    "HUMAN_POWERED"
+  ],
+  "invariants": {
+    "disabledEngineCannotRun": true,
+    "disabledEngineCannotAccelerate": true,
+    "disabledEngineStopsAudioLoop": true,
+    "offEngineCannotAccelerate": true,
+    "bicycleNeverEntersEngineDisabled": true,
+    "savePreservesHealthAndEngineState": true
+  },
+  "categories": {
+    "sports_car": {
+      "hasEngine": true,
+      "engineFailureHealth": 12.0,
+      "idleRpm": 920.0,
+      "redlineRpm": 7600.0,
+      "staticDamageMassFactor": 1.04
+    },
+    "luxury_sedan": {
+      "hasEngine": true,
+      "engineFailureHealth": 10.0,
+      "idleRpm": 780.0,
+      "redlineRpm": 6800.0,
+      "staticDamageMassFactor": 0.91
+    },
+    "compact_hatchback": {
+      "hasEngine": true,
+      "engineFailureHealth": 10.0,
+      "idleRpm": 850.0,
+      "redlineRpm": 6600.0,
+      "staticDamageMassFactor": 1.12
+    },
+    "suv": {
+      "hasEngine": true,
+      "engineFailureHealth": 9.0,
+      "idleRpm": 760.0,
+      "redlineRpm": 6200.0,
+      "staticDamageMassFactor": 0.78
+    },
+    "pickup_truck": {
+      "hasEngine": true,
+      "engineFailureHealth": 8.0,
+      "idleRpm": 700.0,
+      "redlineRpm": 5400.0,
+      "staticDamageMassFactor": 0.72
+    },
+    "delivery_van": {
+      "hasEngine": true,
+      "engineFailureHealth": 8.0,
+      "idleRpm": 680.0,
+      "redlineRpm": 5000.0,
+      "staticDamageMassFactor": 0.68
+    },
+    "motorcycle": {
+      "hasEngine": true,
+      "engineFailureHealth": 14.0,
+      "idleRpm": 1100.0,
+      "redlineRpm": 7400.0,
+      "staticDamageMassFactor": 0.85
+    },
+    "bicycle": {
+      "hasEngine": false,
+      "engineFailureHealth": 0.0,
+      "idleRpm": 0.0,
+      "redlineRpm": 120.0,
+      "staticDamageMassFactor": 0.55
+    }
+  },
+  "crossPlatformMapping": {
+    "androidNativeEngine": {
+      "specClass": "com.example.game.vehicle.VehicleHealthRecoverySpec",
+      "damageSystemClass": "com.example.game.vehicle.VehicleDamageSystem",
+      "controllerClass": "com.example.game.vehicle.VehicleController",
+      "audioClass": "com.example.game.vehicle.VehicleAudioManager",
+      "saveClass": "com.example.game.vehicle.VehicleSaveManager"
+    },
+    "godotLinuxWindows": {
+      "vehicleHealthComponent": "VehicleHealthController (Node)",
+      "engineStateEnum": "VehicleEngineState { OFF, RUNNING, DISABLED, HUMAN_POWERED }",
+      "audioNode": "AudioStreamPlayer3D",
+      "saveFormat": "JSON / Resource storing health, damage_tier, engine_state, occupancy_state"
+    }
+  }
+}

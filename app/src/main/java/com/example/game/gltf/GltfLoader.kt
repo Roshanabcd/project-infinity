@@ -516,7 +516,7 @@ object GltfLoader {
 /**
  * Lightweight, zero-dependency JSON parser for glTF 2.0 JSON chunks.
  */
-private class MiniJsonParser(private val text: String) {
+internal class MiniJsonParser(private val text: String) {
     private var pos = 0
 
     fun parseValue(): Any? {

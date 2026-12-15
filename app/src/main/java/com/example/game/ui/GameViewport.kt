@@ -39,18 +39,21 @@ fun GameViewport(
     }
 
     DisposableEffect(lifecycleOwner, glSurfaceView, renderer) {
+        var disposed = false
         val observer = LifecycleEventObserver { _, event ->
+            if (disposed) return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glSurfaceView.onResume()
-                Lifecycle.Event.ON_PAUSE -> glSurfaceView.onPause()
+                Lifecycle.Event.ON_RESUME -> runCatching { glSurfaceView.onResume() }
+                Lifecycle.Event.ON_PAUSE -> runCatching { glSurfaceView.onPause() }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            disposed = true
             lifecycleOwner.lifecycle.removeObserver(observer)
-            glSurfaceView.queueEvent { renderer.releaseGpuResources() }
-            glSurfaceView.onPause()
+            runCatching { glSurfaceView.queueEvent { renderer.releaseGpuResources() } }
+            runCatching { glSurfaceView.onPause() }
         }
     }
 

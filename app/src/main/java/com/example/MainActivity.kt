@@ -1,5 +1,7 @@
 package com.example
 
+import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -23,6 +25,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.core.GameManager
 import com.example.game.core.GameScreen
+import com.example.game.engine.DeviceHardwareProfile
+import com.example.game.engine.MemoryPressureLevel
 import com.example.game.ui.AboutScreen
 import com.example.game.ui.CharacterCustomizationScreen
 import com.example.game.ui.DrivingHudOverlay
@@ -52,7 +56,13 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 
         sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
         accelerometer = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        gameManager = GameManager(storageDir = filesDir, androidAssets = assets)
+        val hwProfile = detectHardwareProfile()
+        gameManager = GameManager(
+            storageDir = filesDir,
+            androidAssets = assets,
+            hardwareProfile = hwProfile
+        )
+        gameManager.crashDiagnostics.installUncaughtExceptionHandler()
 
         setContent {
             ProjectInfinityTheme {
@@ -68,6 +78,29 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         }
     }
 
+    private fun detectHardwareProfile(): DeviceHardwareProfile {
+        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        val totalRamMb = if (am != null) {
+            am.getMemoryInfo(memInfo)
+            (memInfo.totalMem / (1024L * 1024L)).coerceAtLeast(1024L)
+        } else {
+            4096L
+        }
+        val lowRam = am?.isLowRamDevice == true
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(2)
+        val refreshHz = runCatching {
+            @Suppress("DEPRECATION")
+            display?.refreshRate ?: windowManager.defaultDisplay.refreshRate
+        }.getOrDefault(60f).coerceIn(30f, 240f)
+        return DeviceHardwareProfile(
+            totalRamMb = totalRamMb,
+            cpuCores = cores,
+            isLowRamDevice = lowRam,
+            displayRefreshHz = refreshHz
+        )
+    }
+
     private fun updateTiltSensorRegistration(shouldListen: Boolean) {
         val mgr = sensorManager ?: return
         val accel = accelerometer ?: return
@@ -76,12 +109,14 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         } else if (!shouldListen && tiltSensorRegistered) {
             mgr.unregisterListener(this)
             tiltSensorRegistered = false
-            gameManager.vehicleManager.inputManager.setTiltSteerAxis(0f)
+            if (::gameManager.isInitialized) {
+                gameManager.vehicleManager.inputManager.setTiltSteerAxis(0f)
+            }
         }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+        if (event == null || event.sensor.type != Sensor.TYPE_ACCELEROMETER || !::gameManager.isInitialized) return
         // Landscape orientation: tilting top-left/right tilts Y acceleration (~ +/-4.5 m/s^2 for full lock)
         val normalized = (-event.values[1] / 4.5f).coerceIn(-1f, 1f)
         gameManager.vehicleManager.inputManager.setTiltSteerAxis(normalized)
@@ -99,24 +134,54 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         updateTiltSensorRegistration(false)
-        gameManager.onAppPaused()
+        if (::gameManager.isInitialized) {
+            gameManager.onAppPaused()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        gameManager.onAppResumed()
+        if (::gameManager.isInitialized) {
+            gameManager.onAppResumed()
+        }
         if (wantTiltSensor) updateTiltSensorRegistration(true)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!::gameManager.isInitialized) return
+        val pressure = when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> MemoryPressureLevel.CRITICAL
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> MemoryPressureLevel.WARNING
+            else -> MemoryPressureLevel.NORMAL
+        }
+        if (pressure != MemoryPressureLevel.NORMAL) {
+            gameManager.onMemoryPressure(pressure)
+        }
+    }
+
+    @Deprecated("Deprecated in Android API; forwarded to critical memory pressure trim")
+    override fun onLowMemory() {
+        @Suppress("DEPRECATION")
+        super.onLowMemory()
+        if (::gameManager.isInitialized) {
+            gameManager.onMemoryPressure(MemoryPressureLevel.CRITICAL)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         updateTiltSensorRegistration(false)
-        if (isFinishing) {
+        if (::gameManager.isInitialized && isFinishing) {
             gameManager.release()
         }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (!::gameManager.isInitialized) return super.onKeyDown(keyCode, event)
         if (event?.repeatCount == 0) {
             val inVehicle = gameManager.vehicleManager.isInVehicle()
             val vehInput = gameManager.vehicleManager.inputManager
@@ -166,6 +231,12 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 KeyEvent.KEYCODE_L -> {
                     if (inVehicle) {
                         vehInput.triggerToggleHeadlights()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_I -> {
+                    if (inVehicle) {
+                        vehInput.triggerToggleIgnition()
                         return true
                     }
                 }
@@ -254,6 +325,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (!::gameManager.isInitialized) return super.onKeyUp(keyCode, event)
         val vehInput = gameManager.vehicleManager.inputManager
         when (keyCode) {
             KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP -> {
@@ -293,6 +365,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     }
 
     override fun onGenericMotionEvent(event: MotionEvent?): Boolean {
+        if (!::gameManager.isInitialized) return super.onGenericMotionEvent(event)
         if (event != null && event.action == MotionEvent.ACTION_SCROLL &&
             gameManager.uiState.value.screen == GameScreen.PLAYING
         ) {
@@ -331,6 +404,8 @@ fun ProjectInfinityApp(
     val npcDiagnostics by gameManager.npcDiagnostics.collectAsStateWithLifecycle()
     val trafficDiagnostics by gameManager.trafficDiagnostics.collectAsStateWithLifecycle()
     val trafficMapOverlay by gameManager.trafficMapOverlay.collectAsStateWithLifecycle()
+    val vehicleMapPositions by gameManager.vehicleMapPositionsFlow.collectAsStateWithLifecycle()
+    val crashDiagnostics by gameManager.crashDiagnosticsFlow.collectAsStateWithLifecycle()
 
     val tiltActive = settings.drivingControlPreset == DrivingControlPreset.TILT &&
         uiState.screen == GameScreen.PLAYING &&
@@ -372,7 +447,7 @@ fun ProjectInfinityApp(
             }
 
             GameScreen.PLAYING -> {
-                val vehPositions = gameManager.vehicleMapPositions()
+                val vehPositions = vehicleMapPositions
                 if (vehicleTelemetry.inVehicle) {
                     DrivingHudOverlay(
                         hudTelemetry = hudTelemetry,
@@ -446,7 +521,7 @@ fun ProjectInfinityApp(
                     onClearWaypoint = { gameManager.clearWaypoint() },
                     onClose = { gameManager.closeWorldMap() },
                     navigationRoute = navigationRoute,
-                    vehiclePositions = gameManager.vehicleMapPositions(),
+                    vehiclePositions = vehicleMapPositions,
                     trafficOverlay = trafficMapOverlay,
                     showMapTrafficCongestion = settings.showMapTrafficCongestion,
                     showTrafficDiagnostics = settings.showTrafficDiagnostics
@@ -477,7 +552,8 @@ fun ProjectInfinityApp(
                             onSelectWheelFinish = { gameManager.updateVehicleWheelFinish(it) },
                             onToggleHeadlights = { gameManager.toggleVehicleHeadlights(it) },
                             onRepairAndReset = { gameManager.repairAndResetVehicle() },
-                            onDone = { gameManager.closeVehicleCustomization() }
+                            onDone = { gameManager.closeVehicleCustomization() },
+                            onRepairOnly = { gameManager.repairVehicleKeepAppearance() }
                         )
                     }
                 }
@@ -492,7 +568,11 @@ fun ProjectInfinityApp(
                         gameManager.audioManager.applySettings(defaults)
                         gameManager.vehicleManager.applySettings(defaults)
                     },
-                    onBack = { gameManager.closeSettings() }
+                    onBack = { gameManager.closeSettings() },
+                    deviceTierLabel = "${gameManager.devicePerformanceTier.displayName} (${gameManager.devicePerformanceTier.recommendedPreset.displayName} · ${gameManager.devicePerformanceTier.recommendedFpsLimit.label})",
+                    onApplyRecommendedPreset = { gameManager.applyRecommendedDeviceSettings() },
+                    crashDiagnostics = crashDiagnostics,
+                    onClearCrashDiagnostics = { gameManager.clearCrashDiagnostics() }
                 )
             }
 

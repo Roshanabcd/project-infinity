@@ -3,6 +3,8 @@ package com.example.game.vehicle
 import com.example.game.math.AABB
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.physics.VehicleCollisionResolution
+import com.example.game.physics.VehicleToVehicleCollisionSolver
 import com.example.game.world.SpatialColliderGrid
 import com.example.game.world.TerrainSurfaceType
 import com.example.game.world.TerrainSystem
@@ -27,22 +29,27 @@ data class VehiclePhysicsStepResult(
     val impactSpeedMps: Float = 0f,
     val gearChanged: Boolean = false,
     val surfaceType: TerrainSurfaceType = TerrainSurfaceType.ASPHALT,
-    val skidding: Boolean = false
+    val skidding: Boolean = false,
+    val staticImpactSpeedMps: Float = 0f,
+    val vehicleImpactSpeedMps: Float = 0f,
+    val vehicleDamageApplied: Boolean = false,
+    val vehicleEngineJustFailed: Boolean = false
 )
 
 /**
- * Mobile-optimized, physically coherent Vehicle Physics System (Phase 2.3):
- * - Fixed-timestep sub-stepping (1/60s) for FPS-independent stability on 25–60 FPS devices
+ * Mobile-optimized, physically coherent Vehicle Physics System (Phase 2.3 / 3.3.4-R2 / 3.3.4-R3):
+ * - Dynamic anti-tunneling sub-stepping (1..10 sub-steps capped at 0.30 m displacement)
  * - 4-Wheel raycast-height suspension sampling across TerrainSystem + walkable bridges/decks
  * - Distinct 4-wheel car/SUV/truck/van dynamics AND dedicated 2-wheel motorcycle & bicycle physics
  * - Speed-dependent steering curves, 6-speed gearbox + Reverse, Pacejka-style tire grip & handbrake drift
  * - Surface-dependent traction (Asphalt, Bridge, Dirt, Grass, Sand) & safe coastal water barrier
- * - Stable collision resolution against buildings, props, perimeter walls, and other parked vehicles
+ * - Exact 2D SAT OBB vehicle-to-vehicle collision & momentum/damage solver across all 8 categories
  */
 class VehiclePhysicsSystem(
     private val terrain: TerrainSystem,
     private val spatialGrid: SpatialColliderGrid,
-    private val worldHalfExtent: Float = WorldManager.WORLD_HALF_EXTENT
+    private val worldHalfExtent: Float = WorldManager.WORLD_HALF_EXTENT,
+    val vehicleCollisionSolver: VehicleToVehicleCollisionSolver = VehicleToVehicleCollisionSolver()
 ) {
     companion object {
         const val FIXED_DT = 1f / 60f
@@ -51,6 +58,7 @@ class VehiclePhysicsSystem(
     }
 
     private val nearbyColliders = ArrayList<AABB>(48)
+    private val vehicleCollisionRes = VehicleCollisionResolution()
 
     fun stepVehicle(
         vehicle: VehicleInstance,
@@ -62,28 +70,41 @@ class VehiclePhysicsSystem(
         val clampedDt = dt.coerceIn(0f, 0.05f)
         if (clampedDt <= 1e-6f) return VehiclePhysicsStepResult()
 
-        // Sub-step if frame dt > 1/45s to keep suspension and collisions rock solid
-        val steps = if (clampedDt > 0.022f) 2 else 1
+        // Dynamic anti-tunneling sub-stepping: <= 0.30 m travel per sub-step even at 210 km/h @ 20 FPS
+        val speedForSubSteps = max(abs(vehicle.forwardSpeedMps), vehicle.velocity.lengthXZ())
+        val steps = vehicleCollisionSolver.spec.computeSubSteps(speedForSubSteps, clampedDt)
         val subDt = clampedDt / steps
 
         var maxImpact = 0f
+        var maxStaticImpact = 0f
+        var maxVehicleImpact = 0f
         var anyGearChange = false
         var lastSurface = TerrainSurfaceType.ASPHALT
         var anySkid = false
+        var anyVehicleDamage = false
+        var anyEngineFailed = false
 
         for (s in 0 until steps) {
             val res = stepSingle(vehicle, cmd, allVehicles, manualTransmission, subDt)
             if (res.impactSpeedMps > maxImpact) maxImpact = res.impactSpeedMps
+            if (res.staticImpactSpeedMps > maxStaticImpact) maxStaticImpact = res.staticImpactSpeedMps
+            if (res.vehicleImpactSpeedMps > maxVehicleImpact) maxVehicleImpact = res.vehicleImpactSpeedMps
             if (res.gearChanged) anyGearChange = true
             lastSurface = res.surfaceType
             if (res.skidding) anySkid = true
+            if (res.vehicleDamageApplied) anyVehicleDamage = true
+            if (res.vehicleEngineJustFailed) anyEngineFailed = true
         }
 
         return VehiclePhysicsStepResult(
             impactSpeedMps = maxImpact,
             gearChanged = anyGearChange,
             surfaceType = lastSurface,
-            skidding = anySkid
+            skidding = anySkid,
+            staticImpactSpeedMps = maxStaticImpact,
+            vehicleImpactSpeedMps = maxVehicleImpact,
+            vehicleDamageApplied = anyVehicleDamage,
+            vehicleEngineJustFailed = anyEngineFailed
         )
     }
 
@@ -95,7 +116,18 @@ class VehiclePhysicsSystem(
         dt: Float
     ): VehiclePhysicsStepResult {
         val cat = v.category
+        val healthSpec = VehicleHealthRecoverySpec.DEFAULT
+        val healthProfile = VehicleHealthRecoverySpec.profileFor(cat)
+        // Enforce authoritative health -> damageTier -> engineState synchronization every physics sub-step
+        v.damageTier = healthSpec.resolveDamageTier(v.health, cat)
         val tier = v.damageTier
+        if (!cat.hasEngine) {
+            v.engineState = VehicleEngineState.HUMAN_POWERED
+        } else if (tier == VehicleDamageTier.ENGINE_DISABLED) {
+            v.engineState = VehicleEngineState.DISABLED
+        }
+        val isMotorcycle = cat.driveType == VehicleDriveType.MOTORCYCLE
+        val moto = MotorcyclePhysicsSpec.DEFAULT
 
         // 1. Sample surface traction & rolling resistance under vehicle center
         val surface = terrain.sampleSurfaceType(v.position.x, v.position.z)
@@ -132,14 +164,28 @@ class VehiclePhysicsSystem(
 
         // 3. Speed-dependent steering angle (responsive at low speed, stable at highway speed)
         val speedRatio = (abs(vFwd) / cat.maxSpeedMps.coerceAtLeast(5f)).coerceIn(0f, 1f)
-        val speedSteerLimit = MathUtil.lerp(cat.maxSteerDeg, cat.maxSteerDeg * 0.36f, speedRatio * speedRatio)
-        val targetSteer = cmd.steer.coerceIn(-1f, 1f) * speedSteerLimit
-        val steerRate = if (cat.isTwoWheeler) 11.5f else 8.5f
+        val targetSteer: Float
+        val steerRate: Float
+        if (isMotorcycle) {
+            val shapedSteer = moto.shapeSteerInput(cmd.steer)
+            val motoSteerLimit = moto.maxSteerDegAtSpeed(vFwd, baseSurfaceGrip)
+            targetSteer = shapedSteer * motoSteerLimit
+            steerRate = if (abs(cmd.steer) < 0.05f) {
+                moto.steerSelfCenterRate
+            } else {
+                MathUtil.lerp(moto.steerTurnInRateLowSpeed, moto.steerTurnInRateHighSpeed, speedRatio)
+            }
+        } else {
+            val speedSteerLimit = MathUtil.lerp(cat.maxSteerDeg, cat.maxSteerDeg * 0.36f, speedRatio * speedRatio)
+            targetSteer = cmd.steer.coerceIn(-1f, 1f) * speedSteerLimit
+            steerRate = if (cat.isTwoWheeler) 11.5f else 8.5f
+        }
         v.steerAngleDeg = MathUtil.damp(v.steerAngleDeg, targetSteer, steerRate, dt)
 
         // 4. Longitudinal drive, braking, reverse & gearbox simulation
         val prevGear = v.currentGear
-        val throttle = cmd.throttle.coerceIn(0f, 1f)
+        val canDrive = (!cat.hasEngine) || (v.engineState == VehicleEngineState.RUNNING && v.engineRunning && tier != VehicleDamageTier.ENGINE_DISABLED)
+        val throttle = if (canDrive) cmd.throttle.coerceIn(0f, 1f) else 0f
         val brake = cmd.brakeReverse.coerceIn(0f, 1f)
         val isDriven = v.isOccupiedByPlayer || v.occupancyState == VehicleOccupancyState.NPC_CONTROLLED
         val handbrake = cmd.handbrake || (!isDriven && throttle < 0.02f && brake < 0.02f && abs(vFwd) < 0.6f)
@@ -148,56 +194,127 @@ class VehiclePhysicsSystem(
         v.brakeInput = brake
         v.handbrakeActive = handbrake
 
+        if (isMotorcycle) {
+            v.smoothedThrottle = if (canDrive) {
+                moto.smoothLinear(
+                    current = v.smoothedThrottle,
+                    target = throttle,
+                    riseRate = moto.throttleRiseRatePerSec,
+                    fallRate = moto.throttleFallRatePerSec,
+                    dt = dt
+                )
+            } else {
+                0f
+            }
+            v.smoothedBrake = moto.smoothLinear(
+                current = v.smoothedBrake,
+                target = brake,
+                riseRate = moto.brakeRiseRatePerSec,
+                fallRate = moto.brakeFallRatePerSec,
+                dt = dt
+            )
+        } else {
+            v.smoothedThrottle = throttle
+            v.smoothedBrake = brake
+        }
+
         var driveAccel = 0f
         var brakingNow = false
         var reversingNow = false
 
-        val canDrive = (!cat.hasEngine) || (v.engineRunning && tier != VehicleDamageTier.ENGINE_DISABLED)
         val maxFwdMps = cat.maxSpeedMps * tier.speedMultiplier
         val maxRevMps = cat.maxReverseMps * tier.speedMultiplier
 
-        if (canDrive) {
-            if (throttle > 0.02f) {
-                if (vFwd < -0.5f) {
-                    // Pressing throttle while rolling backward acts as forward brake first
-                    driveAccel = (cat.brakeForceN / cat.massKg) * throttle
-                    brakingNow = true
-                } else {
-                    if (!manualTransmission && v.currentGear <= 0) v.currentGear = 1
-                    val gearBoost = gearTorqueMultiplier(v.currentGear, cat)
-                    val speedLimiter = if (vFwd >= maxFwdMps) 0f else (1f - (vFwd / maxFwdMps) * 0.42f).coerceIn(0.15f, 1f)
-                    driveAccel = (cat.engineForceN / cat.massKg) * throttle * gearBoost * tier.accelMultiplier * baseSurfaceGrip * speedLimiter
-                }
-            }
+        if (isMotorcycle) {
+            val effThrottle = moto.effectiveThrottle(v.smoothedThrottle)
+            val effBrake = v.smoothedBrake
+            val leanBrakeStability = 1f - moto.corneringBrakeGripPenalty * (abs(v.leanDeg) / moto.maxLeanAngleDeg).coerceIn(0f, 1f)
 
-            if (brake > 0.02f) {
-                if (vFwd > 0.65f) {
-                    // Active braking while moving forward
-                    driveAccel -= (cat.brakeForceN / cat.massKg) * brake * baseSurfaceGrip
-                    brakingNow = true
-                } else {
-                    // Reverse gear engagement
-                    if (!manualTransmission) v.currentGear = -1
-                    reversingNow = true
-                    if (vFwd > -maxRevMps) {
-                        val revForce = (cat.engineForceN * 0.56f) / cat.massKg
-                        driveAccel -= revForce * brake * tier.accelMultiplier * baseSurfaceGrip
+            if (canDrive) {
+                if (effThrottle > 0.005f) {
+                    if (vFwd < -0.35f) {
+                        driveAccel = (moto.maxBrakeForceN / moto.totalMassKg) * effThrottle * baseSurfaceGrip
+                        brakingNow = true
+                    } else {
+                        if (!manualTransmission && v.currentGear <= 0) v.currentGear = 1
+                        val gearBoost = moto.gearTorqueMultiplier(v.currentGear)
+                        val launchFactor = moto.launchTractionFactor(vFwd)
+                        val speedLimiter = moto.speedLimiterFactor(vFwd, maxFwdMps)
+                        driveAccel = (moto.peakDriveForceN / moto.totalMassKg) *
+                            effThrottle * gearBoost * launchFactor * tier.accelMultiplier * baseSurfaceGrip * speedLimiter
                     }
                 }
-            }
-        } else if (brake > 0.02f) {
-            // Engine disabled -> brake still stops the car
-            if (abs(vFwd) > 0.1f) {
-                driveAccel -= sign(vFwd) * (cat.brakeForceN / cat.massKg) * brake
+
+                if (effBrake > 0.01f) {
+                    if (vFwd > 0.45f) {
+                        driveAccel -= (moto.maxBrakeForceN / moto.totalMassKg) * effBrake * baseSurfaceGrip * leanBrakeStability
+                        brakingNow = true
+                    } else if (brake > 0.02f) {
+                        if (!manualTransmission) v.currentGear = -1
+                        reversingNow = true
+                        if (vFwd > -maxRevMps) {
+                            val revAccel = (moto.peakDriveForceN * moto.reverseForceRatio) / moto.totalMassKg
+                            driveAccel -= revAccel * effBrake * tier.accelMultiplier * baseSurfaceGrip
+                        }
+                    }
+                } else if (throttle < 0.03f && vFwd > moto.engineBrakingMinSpeedMps) {
+                    // Progressive off-throttle engine compression braking
+                    driveAccel -= moto.engineBrakingDecelMps2 * (0.45f + 0.55f * speedRatio)
+                }
+            } else if (effBrake > 0.01f && abs(vFwd) > 0.1f) {
+                driveAccel -= sign(vFwd) * (moto.maxBrakeForceN / moto.totalMassKg) * effBrake * baseSurfaceGrip
                 brakingNow = true
             }
-        }
 
-        // Handbrake slows strongly and releases rear lateral grip for controllable drifts
-        if (handbrake && abs(vFwd) > 0.08f) {
-            val hbDecel = (cat.brakeForceN * 0.85f / cat.massKg) * baseSurfaceGrip
-            driveAccel -= sign(vFwd) * hbDecel
-            brakingNow = true
+            if (handbrake && abs(vFwd) > 0.08f) {
+                val hbDecel = (moto.handbrakeRearForceN / moto.totalMassKg) * baseSurfaceGrip
+                driveAccel -= sign(vFwd) * hbDecel
+                brakingNow = true
+            }
+        } else {
+            if (canDrive) {
+                if (throttle > 0.02f) {
+                    if (vFwd < -0.5f) {
+                        // Pressing throttle while rolling backward acts as forward brake first
+                        driveAccel = (cat.brakeForceN / cat.massKg) * throttle
+                        brakingNow = true
+                    } else {
+                        if (!manualTransmission && v.currentGear <= 0) v.currentGear = 1
+                        val gearBoost = gearTorqueMultiplier(v.currentGear, cat)
+                        val speedLimiter = if (vFwd >= maxFwdMps) 0f else (1f - (vFwd / maxFwdMps) * 0.42f).coerceIn(0.15f, 1f)
+                        driveAccel = (cat.engineForceN / cat.massKg) * throttle * gearBoost * tier.accelMultiplier * baseSurfaceGrip * speedLimiter
+                    }
+                }
+
+                if (brake > 0.02f) {
+                    if (vFwd > 0.65f) {
+                        // Active braking while moving forward
+                        driveAccel -= (cat.brakeForceN / cat.massKg) * brake * baseSurfaceGrip
+                        brakingNow = true
+                    } else {
+                        // Reverse gear engagement
+                        if (!manualTransmission) v.currentGear = -1
+                        reversingNow = true
+                        if (vFwd > -maxRevMps) {
+                            val revForce = (cat.engineForceN * 0.56f) / cat.massKg
+                            driveAccel -= revForce * brake * tier.accelMultiplier * baseSurfaceGrip
+                        }
+                    }
+                }
+            } else if (brake > 0.02f) {
+                // Engine disabled -> brake still stops the car
+                if (abs(vFwd) > 0.1f) {
+                    driveAccel -= sign(vFwd) * (cat.brakeForceN / cat.massKg) * brake
+                    brakingNow = true
+                }
+            }
+
+            // Handbrake slows strongly and releases rear lateral grip for controllable drifts
+            if (handbrake && abs(vFwd) > 0.08f) {
+                val hbDecel = (cat.brakeForceN * 0.85f / cat.massKg) * baseSurfaceGrip
+                driveAccel -= sign(vFwd) * hbDecel
+                brakingNow = true
+            }
         }
 
         // Slope gravity component along vehicle forward direction (hills & highway bridges!)
@@ -205,12 +322,23 @@ class VehiclePhysicsSystem(
         val groundHRear = sampleSupportHeight(v.position.x + fwdX * cat.wheelRearZ, v.position.z + fwdZ * cat.wheelRearZ, v.position.y)
         val wheelbase = (cat.wheelFrontZ - cat.wheelRearZ).coerceAtLeast(1.0f)
         val slopeSin = ((groundHFront - groundHRear) / wheelbase).coerceIn(-0.42f, 0.42f)
-        // Gravity pulls backward when climbing uphill, accelerates gently downhill
-        val slopeGravity = -GRAVITY * slopeSin * 0.62f
 
-        // Aerodynamic drag + rolling resistance
-        val aeroDrag = -(cat.dragCoeff * 0.0014f * vFwd * abs(vFwd)) * (1400f / cat.massKg).coerceIn(0.6f, 2.2f)
-        val rollRes = if (abs(vFwd) > 0.05f) -sign(vFwd) * (cat.rollingResistance * GRAVITY * surfaceRollingMult) else 0f
+        val slopeGravity: Float
+        val aeroDrag: Float
+        val rollRes: Float
+        if (isMotorcycle) {
+            slopeGravity = -moto.gravityMps2 * slopeSin
+            aeroDrag = -(0.5f * moto.airDensityKgPerM3 * moto.aeroDragAreaCdA * vFwd * abs(vFwd)) / moto.totalMassKg
+            rollRes = if (abs(vFwd) > 0.05f) {
+                -sign(vFwd) * (moto.rollingResistanceCoeff * moto.gravityMps2 * surfaceRollingMult)
+            } else 0f
+        } else {
+            // Gravity pulls backward when climbing uphill, accelerates gently downhill
+            slopeGravity = -GRAVITY * slopeSin * 0.62f
+            // Aerodynamic drag + rolling resistance
+            aeroDrag = -(cat.dragCoeff * 0.0014f * vFwd * abs(vFwd)) * (1400f / cat.massKg).coerceIn(0.6f, 2.2f)
+            rollRes = if (abs(vFwd) > 0.05f) -sign(vFwd) * (cat.rollingResistance * GRAVITY * surfaceRollingMult) else 0f
+        }
 
         val netLongAccel = driveAccel + slopeGravity + aeroDrag + rollRes
         val prevVFwd = vFwd
@@ -223,7 +351,11 @@ class VehiclePhysicsSystem(
         if (abs(vFwd) < 0.06f && throttle < 0.05f && brake < 0.05f && abs(slopeSin) < 0.06f) {
             vFwd = 0f
         }
-        vFwd = vFwd.coerceIn(-maxRevMps * 1.05f, maxFwdMps * 1.08f)
+        vFwd = if (isMotorcycle) {
+            vFwd.coerceIn(-maxRevMps * 1.02f, maxFwdMps * 1.015f)
+        } else {
+            vFwd.coerceIn(-maxRevMps * 1.05f, maxFwdMps * 1.08f)
+        }
 
         // 5. Lateral tire grip, Ackermann turning kinematics, and 2-wheel lean stability
         val steerRad = v.steerAngleDeg * MathUtil.DEG_TO_RAD
@@ -231,23 +363,44 @@ class VehiclePhysicsSystem(
             (vFwd / wheelbase) * kotlin.math.tan(steerRad.toDouble()).toFloat()
         } else 0f
 
-        val gripFactor = cat.lateralGrip * baseSurfaceGrip * (if (handbrake) 0.34f else 1.0f)
-        val yawRateDeg = ackermannYawRateRad * MathUtil.RAD_TO_DEG * (if (handbrake) 1.28f else 1.0f)
-        v.yawRateDegPerSec = MathUtil.damp(v.yawRateDegPerSec, yawRateDeg, 12f, dt)
-        v.yawDeg = MathUtil.normalizeAngleDeg(v.yawDeg + v.yawRateDegPerSec * dt)
+        val skidding: Boolean
+        if (isMotorcycle) {
+            val rawYawDeg = ackermannYawRateRad * MathUtil.RAD_TO_DEG * (if (handbrake) 1.08f else 1.0f)
+            val maxYawDeg = moto.maxYawRateDegAtSpeed(vFwd, baseSurfaceGrip)
+            val clampedYawDeg = rawYawDeg.coerceIn(-maxYawDeg, maxYawDeg)
+            v.yawRateDegPerSec = MathUtil.damp(v.yawRateDegPerSec, clampedYawDeg, moto.yawRateDamping, dt)
+            v.yawDeg = MathUtil.normalizeAngleDeg(v.yawDeg + v.yawRateDegPerSec * dt)
 
-        // Inject mild lateral slip when cornering hard or pulling handbrake, then damp via tire lateral friction
-        if (abs(vFwd) > 4.0f && abs(v.steerAngleDeg) > 4f) {
-            vLat += (vFwd * steerRad * (if (handbrake) 0.42f else 0.11f)) * dt * 6f
+            val gripFactor = moto.lateralGripAsphalt * baseSurfaceGrip * (if (handbrake) moto.handbrakeLateralGripRatio else 1.0f)
+            if (abs(vFwd) > 4.5f && abs(v.steerAngleDeg) > 0.8f) {
+                val slipScale = if (handbrake) moto.handbrakeLateralSlipFactor else moto.lateralSlipInjectionFactor
+                vLat += (vFwd * steerRad * slipScale) * dt * 6f
+            }
+            vLat = MathUtil.damp(vLat, 0f, gripFactor * moto.lateralFrictionScale, dt)
+            if (abs(vLat) < 0.03f) vLat = 0f
+
+            skidding = (handbrake && abs(vFwd) > 6.5f) ||
+                (brakingNow && abs(vFwd) > 13.5f && v.smoothedBrake > 0.8f && baseSurfaceGrip < 0.9f) ||
+                (abs(vLat) > 2.8f && abs(vFwd) > 6f)
+        } else {
+            val gripFactor = cat.lateralGrip * baseSurfaceGrip * (if (handbrake) 0.34f else 1.0f)
+            val yawRateDeg = ackermannYawRateRad * MathUtil.RAD_TO_DEG * (if (handbrake) 1.28f else 1.0f)
+            v.yawRateDegPerSec = MathUtil.damp(v.yawRateDegPerSec, yawRateDeg, 12f, dt)
+            v.yawDeg = MathUtil.normalizeAngleDeg(v.yawDeg + v.yawRateDegPerSec * dt)
+
+            // Inject mild lateral slip when cornering hard or pulling handbrake, then damp via tire lateral friction
+            if (abs(vFwd) > 4.0f && abs(v.steerAngleDeg) > 4f) {
+                vLat += (vFwd * steerRad * (if (handbrake) 0.42f else 0.11f)) * dt * 6f
+            }
+            val latFrictionDecel = (gripFactor * 14.5f)
+            vLat = MathUtil.damp(vLat, 0f, latFrictionDecel, dt)
+            if (abs(vLat) < 0.03f) vLat = 0f
+
+            // Detect skidding (hard braking at speed OR handbrake slide OR high lateral drift)
+            skidding = (handbrake && abs(vFwd) > 6.5f) ||
+                (brakingNow && abs(vFwd) > 13.5f && brake > 0.7f) ||
+                (abs(vLat) > 3.2f && abs(vFwd) > 6f)
         }
-        val latFrictionDecel = (gripFactor * 14.5f)
-        vLat = MathUtil.damp(vLat, 0f, latFrictionDecel, dt)
-        if (abs(vLat) < 0.03f) vLat = 0f
-
-        // Detect skidding (hard braking at speed OR handbrake slide OR high lateral drift)
-        val skidding = (handbrake && abs(vFwd) > 6.5f) ||
-            (brakingNow && abs(vFwd) > 13.5f && brake > 0.7f) ||
-            (abs(vLat) > 3.2f && abs(vFwd) > 6f)
         v.isSkidding = skidding
 
         // 6. Recompose world-space XZ velocity & integrate position with collision checks
@@ -330,51 +483,60 @@ class VehiclePhysicsSystem(
             }
         }
 
-        // Vehicle-vs-Vehicle collision response (parked & active vehicles)
-        for (i in allVehicles.indices) {
-            val other = allVehicles[i]
-            if (other === v) continue
-            val dx = nextX + pushX - other.position.x
-            val dz = nextZ + pushZ - other.position.z
-            val minSep = (cat.halfWidth + other.category.halfWidth) * 1.12f
-            val dSq = dx * dx + dz * dz
-            if (dSq < minSep * minSep && dSq > 1e-5f) {
-                val d = sqrt(dSq)
-                val nx = dx / d
-                val nz = dz / d
-                val pen = minSep - d + 0.01f
-                pushX += nx * pen * 0.7f
-                pushZ += nz * pen * 0.7f
-                hitSolid = true
-                val relApproach = -((worldVx - other.velocity.x) * nx + (worldVz - other.velocity.z) * nz)
-                if (relApproach > impactSpeed) impactSpeed = relApproach
-                // Gentle momentum transfer & separation to parked car if hit firmly
-                if (relApproach > 2.5f && !other.isOccupiedByPlayer) {
-                    val pushScale = (cat.massKg / (cat.massKg + other.category.massKg)).coerceIn(0.15f, 0.75f)
-                    other.position = Vec3(
-                        (other.position.x - nx * pen * 0.3f).coerceIn(minB, maxB),
-                        other.position.y,
-                        (other.position.z - nz * pen * 0.3f).coerceIn(minB, maxB)
-                    )
-                    other.velocity = Vec3(
-                        other.velocity.x - nx * relApproach * pushScale * 0.45f,
-                        0f,
-                        other.velocity.z - nz * relApproach * pushScale * 0.45f
-                    )
-                    other.physicsActive = true
-                    other.handbrakeActive = false
-                }
-            }
-        }
-
         if (hitSolid) {
             nextX = (nextX + pushX).coerceIn(minB, maxB)
             nextZ = (nextZ + pushZ).coerceIn(minB, maxB)
             if (impactSpeed > 1.8f) {
-                // Stable damped deflection (never causes extreme launches!)
+                // Stable damped deflection against static buildings/walls
                 val dampFactor = (1f - (impactSpeed / 24f).coerceIn(0.25f, 0.85f))
                 vFwd *= dampFactor
                 vLat *= 0.4f
+            }
+        }
+        val staticImpactSpeed = impactSpeed
+
+        // Vehicle-vs-Vehicle exact 2D SAT OBB collision & momentum/damage solver (Phase 3.3.4-R3)
+        var vehicleImpactSpeed = 0f
+        var vehicleDamageApplied = false
+        var vehicleEngineJustFailed = false
+        if (allVehicles.size > 1) {
+            v.position = Vec3(nextX, v.position.y, nextZ)
+            v.forwardSpeedMps = vFwd
+            v.lateralSpeedMps = vLat
+            v.velocity = Vec3(nSin * vFwd + nCos * vLat, v.velocity.y, nCos * vFwd - nSin * vLat)
+
+            val maxIters = vehicleCollisionSolver.spec.maxPairwiseSolverIterations
+            for (iter in 0 until maxIters) {
+                var resolvedAny = false
+                for (i in allVehicles.indices) {
+                    val other = allVehicles[i]
+                    if (other === v) continue
+                    val hit = vehicleCollisionSolver.resolvePair(
+                        a = v,
+                        b = other,
+                        worldMinBound = -worldHalfExtent,
+                        worldMaxBound = worldHalfExtent,
+                        applyDamage = true,
+                        out = vehicleCollisionRes
+                    )
+                    if (hit) {
+                        resolvedAny = true
+                        if (vehicleCollisionRes.normalClosingSpeedMps > vehicleImpactSpeed) {
+                            vehicleImpactSpeed = vehicleCollisionRes.normalClosingSpeedMps
+                        }
+                        if (vehicleCollisionRes.damageToA > 0f) vehicleDamageApplied = true
+                        if (vehicleCollisionRes.engineFailedA) vehicleEngineJustFailed = true
+                    }
+                }
+                if (!resolvedAny) break
+            }
+
+            nextX = v.position.x
+            nextZ = v.position.z
+            vFwd = v.forwardSpeedMps
+            vLat = v.lateralSpeedMps
+            if (vehicleImpactSpeed > impactSpeed) {
+                impactSpeed = vehicleImpactSpeed
             }
         }
 
@@ -433,11 +595,22 @@ class VehiclePhysicsSystem(
         val frontAvgY = (cornerY[0] + cornerY[1]) * 0.5f
         val rearAvgY = (cornerY[2] + cornerY[3]) * 0.5f
         val terrainPitchDeg = -Math.toDegrees(atan2((frontAvgY - rearAvgY).toDouble(), wheelbase.toDouble())).toFloat()
-        val weightTransferPitch = (-netLongAccel * (if (cat.isTwoWheeler) 0.42f else 0.34f)).coerceIn(-4.8f, 4.8f)
+        val weightTransferPitch = if (isMotorcycle) {
+            (-netLongAccel * moto.pitchAccelGain).coerceIn(-moto.maxPitchAccelDeg, moto.maxPitchBrakeDeg)
+        } else {
+            (-netLongAccel * (if (cat.isTwoWheeler) 0.42f else 0.34f)).coerceIn(-4.8f, 4.8f)
+        }
         v.pitchDeg = MathUtil.damp(v.pitchDeg, (terrainPitchDeg + weightTransferPitch).coerceIn(-24f, 24f), 9.5f, dt)
 
-        if (cat.isTwoWheeler) {
-            // Two-wheel assisted leaning into turns (stable upright at rest, smooth lean up to +-28 deg while turning)
+        if (isMotorcycle) {
+            // Physical centripetal lean target + critically-damped 2nd-order balance solver
+            val targetLean = moto.targetLeanAngleDeg(vFwd, v.yawRateDegPerSec, baseSurfaceGrip)
+            val (nextLean, nextLeanRate) = moto.stepLeanBalance(v.leanDeg, v.leanRateDegPerSec, targetLean, dt)
+            v.leanDeg = nextLean
+            v.leanRateDegPerSec = nextLeanRate
+            v.rollDeg = v.leanDeg
+        } else if (cat.isTwoWheeler) {
+            // Bicycle assisted leaning into turns (stable upright at rest, smooth lean up to +-28 deg while turning)
             val leanFactor = (abs(vFwd) / 14f).coerceIn(0f, 1f)
             val targetLean = -(v.steerAngleDeg / cat.maxSteerDeg) * 28f * leanFactor * sign(if (abs(vFwd) < 0.2f) 1f else vFwd)
             v.leanDeg = MathUtil.damp(v.leanDeg, targetLean, 7.5f, dt)
@@ -460,6 +633,8 @@ class VehiclePhysicsSystem(
                 v.currentGear = -1
             } else if (speedKmh < 1.0f && throttle < 0.05f && brake < 0.05f) {
                 v.currentGear = 1
+            } else if (isMotorcycle) {
+                v.currentGear = moto.selectAutoGear(speedKmh, tier.speedMultiplier)
             } else {
                 var targetGear = 1
                 for (g in 1..5) {
@@ -473,15 +648,27 @@ class VehiclePhysicsSystem(
         val gearChanged = v.currentGear != prevGear
 
         if (cat.hasEngine) {
-            if (!v.engineRunning) {
-                v.engineRpm = MathUtil.damp(v.engineRpm, 0f, 6f, dt)
+            if (!v.engineRunning || v.engineState != VehicleEngineState.RUNNING || tier == VehicleDamageTier.ENGINE_DISABLED) {
+                v.engineRpm = MathUtil.damp(v.engineRpm, 0f, 8f, dt)
+                if (v.engineRpm < 12f) v.engineRpm = 0f
+            } else if (isMotorcycle) {
+                val g = abs(v.currentGear).coerceIn(1, 6)
+                val bandMin = moto.gearSpeedThresholdsKmh[g - 1] * tier.speedMultiplier
+                val bandMax = (moto.gearSpeedThresholdsKmh[g] * tier.speedMultiplier).coerceAtLeast(bandMin + 16f)
+                val bandFrac = ((speedKmh - bandMin) / (bandMax - bandMin)).coerceIn(0f, 1f)
+                val targetRpm = (moto.idleRpm + bandFrac * 5350f + v.smoothedThrottle * 950f).coerceIn(950f, moto.redlineRpm)
+                if (v.engineRpm < 850f) v.engineRpm = moto.idleRpm
+                v.engineRpm = MathUtil.damp(v.engineRpm, targetRpm, 8.5f, dt)
             } else {
                 val g = abs(v.currentGear).coerceIn(1, 6)
                 val bandMin = GEAR_SPEED_THRESHOLDS_KMH[g - 1] * (cat.maxSpeedKmh / 195f)
                 val bandMax = (GEAR_SPEED_THRESHOLDS_KMH[g] * (cat.maxSpeedKmh / 195f)).coerceAtLeast(bandMin + 18f)
                 val bandFrac = ((speedKmh - bandMin) / (bandMax - bandMin)).coerceIn(0f, 1f)
-                val targetRpm = 900f + bandFrac * 5600f + throttle * 950f
-                v.engineRpm = MathUtil.damp(v.engineRpm, targetRpm.coerceIn(820f, 7400f), 9f, dt)
+                val rpmSpan = (healthProfile.redlineRpm - healthProfile.idleRpm - 800f).coerceAtLeast(2200f)
+                val targetRpm = (healthProfile.idleRpm + bandFrac * rpmSpan + throttle * 850f)
+                    .coerceIn(healthProfile.idleRpm * 0.92f, healthProfile.redlineRpm)
+                if (v.engineRpm < healthProfile.idleRpm * 0.85f) v.engineRpm = healthProfile.idleRpm
+                v.engineRpm = MathUtil.damp(v.engineRpm, targetRpm, 9f, dt)
             }
         } else {
             // Bicycle cadence RPM
@@ -499,8 +686,10 @@ class VehiclePhysicsSystem(
         v.brakeLightsOn = brakingNow || handbrake || (v.headlightsOn && v.engineRunning)
         v.reverseLightsOn = v.currentGear < 0 || reversingNow
         if (v.occupancyState != VehicleOccupancyState.NPC_CONTROLLED) {
-            v.leftIndicatorOn = v.hazardsOn || (v.isOccupiedByPlayer && v.steerAngleDeg > 11f)
-            v.rightIndicatorOn = v.hazardsOn || (v.isOccupiedByPlayer && v.steerAngleDeg < -11f)
+            val leftTurnSignal = if (isMotorcycle) (v.steerAngleDeg > 10f || v.leanDeg < -10f) else (v.steerAngleDeg > 11f)
+            val rightTurnSignal = if (isMotorcycle) (v.steerAngleDeg < -10f || v.leanDeg > 10f) else (v.steerAngleDeg < -11f)
+            v.leftIndicatorOn = v.hazardsOn || (v.isOccupiedByPlayer && leftTurnSignal)
+            v.rightIndicatorOn = v.hazardsOn || (v.isOccupiedByPlayer && rightTurnSignal)
         } else if (v.hazardsOn) {
             v.leftIndicatorOn = true
             v.rightIndicatorOn = true
@@ -516,7 +705,11 @@ class VehiclePhysicsSystem(
             impactSpeedMps = impactSpeed,
             gearChanged = gearChanged,
             surfaceType = surface,
-            skidding = skidding
+            skidding = skidding,
+            staticImpactSpeedMps = staticImpactSpeed,
+            vehicleImpactSpeedMps = vehicleImpactSpeed,
+            vehicleDamageApplied = vehicleDamageApplied,
+            vehicleEngineJustFailed = vehicleEngineJustFailed
         )
     }
 

@@ -65,7 +65,8 @@ fun VehicleCustomizationOverlay(
     onSelectWheelFinish: (VehicleWheelFinish) -> Unit,
     onToggleHeadlights: (Boolean) -> Unit,
     onRepairAndReset: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    onRepairOnly: () -> Unit = {}
 ) {
     BackHandler(onBack = onDone)
 
@@ -96,7 +97,7 @@ fun VehicleCustomizationOverlay(
                 color = SolarAmber
             )
             Text(
-                text = "Top Speed ${vehicle.category.maxSpeedKmh.toInt()} km/h · Health ${vehicle.health.toInt()}%",
+                text = "${vehicle.engineStatusLabel} · Health ${vehicle.health.toInt()}% · Top ${vehicle.category.maxSpeedKmh.toInt()} km/h",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextSecondary
             )
@@ -245,7 +246,30 @@ fun VehicleCustomizationOverlay(
                     )
                 }
 
-                // 4. Repair & Reset to Stock
+                // 4. Repair Vehicle (100%) — preserves custom paint & rims (Phase 3.3.4-R5)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(HealthEmerald.copy(alpha = 0.16f))
+                        .border(1.dp, HealthEmerald.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                        .clickable(onClick = onRepairOnly)
+                        .padding(horizontal = 12.dp)
+                        .testTag("vehicle_customize_repair"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Build, contentDescription = null, tint = HealthEmerald, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.garage_repair_only),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = HealthEmerald
+                    )
+                }
+
+                // 5. Repair & Reset to Stock
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

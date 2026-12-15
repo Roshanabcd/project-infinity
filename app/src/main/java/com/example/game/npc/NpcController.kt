@@ -1,30 +1,36 @@
 package com.example.game.npc
 
-import com.example.game.math.AABB
 import com.example.game.math.MathUtil
+import com.example.game.physics.PedestrianAvoidanceVector
+import com.example.game.physics.PedestrianCollisionSolver
+import com.example.game.physics.PedestrianVehicleImpactResult
 import com.example.game.vehicle.VehicleInstance
 import com.example.game.world.SectorId
 import com.example.game.world.WorldManager
-import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Phase 3.1 Pedestrian Locomotion, Terrain Following, Obstacle Sliding & Safe Collision Controller.
- * Keeps every NPC grounded, smooth-turning, free of building/water clipping, and physically stable
- * during non-graphic vehicle contact.
+ * Phase 3.1 / 3.3.4-R4 Pedestrian Locomotion, Terrain Following, Sub-Stepped Obstacle Sliding,
+ * Dynamic Avoidance & Safe Impact Recovery Controller.
+ *
+ * Keeps every NPC grounded, smooth-turning, free of building/wall/water/vehicle clipping,
+ * and physically stable during speed- and direction-dependent non-graphic vehicle impacts.
  */
 class NpcController(
     private val world: WorldManager,
-    private val navSystem: NpcNavigationSystem
+    private val navSystem: NpcNavigationSystem,
+    val collisionSolver: PedestrianCollisionSolver = PedestrianCollisionSolver(world)
 ) {
-    private val solidScratch = ArrayList<AABB>(24)
-    private val npcRadius = 0.38f
+    private val avoidanceScratch = PedestrianAvoidanceVector()
+    private val impactScratch = PedestrianVehicleImpactResult()
 
     /**
-     * Advances NPC position, smooth yaw, terrain elevation, collider sliding, and stuck tracking.
+     * Advances NPC position, smooth yaw, terrain elevation, sub-stepped collider sliding,
+     * dynamic obstacle avoidance, grounded knockback deceleration, and stuck tracking.
      * Returns true if the NPC appears stuck while trying to move (triggers RECOVER_STUCK in AI).
      */
     fun stepMovement(
@@ -45,35 +51,37 @@ class NpcController(
             npc.fadeAlpha = (npc.fadeAlpha + safeDt * 2.2f).coerceAtMost(1f)
         }
 
+        // Phase 3.3.4-R4: Integrate grounded knockback deceleration during RECOVER_IMPACT
+        val knockbackSpeedSq = npc.knockbackVx * npc.knockbackVx + npc.knockbackVz * npc.knockbackVz
+        if (npc.state == NpcBehaviorState.RECOVER_IMPACT || knockbackSpeedSq > 0.01f) {
+            stepKnockbackSlide(npc, safeDt, vehicles)
+            npc.yawDeg = smoothYaw(npc.yawDeg, npc.targetYawDeg, 7.5f, safeDt)
+            npc.stuckAccumulatorSec = 0f
+            return false
+        }
+
         if (!allowMove || targetSpeed <= 0.02f) {
             npc.vx = MathUtil.damp(npc.vx, 0f, 10f, safeDt)
             npc.vz = MathUtil.damp(npc.vz, 0f, 10f, safeDt)
             npc.horizontalSpeed = sqrt(npc.vx * npc.vx + npc.vz * npc.vz)
             npc.yawDeg = smoothYaw(npc.yawDeg, npc.targetYawDeg, 7.5f, safeDt)
             npc.stuckAccumulatorSec = (npc.stuckAccumulatorSec - safeDt * 2f).coerceAtLeast(0f)
-            applyVehicleSafetyCheck(npc, vehicles)
+            collisionSolver.resolveNpcVsVehicles(npc, vehicles, safeDt, impactScratch)
+            collisionSolver.resolveNpcVsStaticSolids(npc, cancelVelocity = true)
             clampGroundAndBounds(npc)
             return false
         }
 
-        // Combine navigation steering direction with crowd separation vector
-        var steerX = desiredMoveX + perception.crowdSeparationX * 0.65f
-        var steerZ = desiredMoveZ + perception.crowdSeparationZ * 0.65f
-
-        // Add soft vehicle avoidance deflection for stationary/slow parked vehicles
-        for (i in vehicles.indices) {
-            val v = vehicles[i]
-            val dx = npc.x - v.position.x
-            val dz = npc.z - v.position.z
-            val avoidR = maxOf(v.category.halfWidth, v.category.halfLength) + 1.35f
-            val dSq = dx * dx + dz * dz
-            if (dSq < avoidR * avoidR && dSq > 0.001f) {
-                val d = sqrt(dSq)
-                val w = (avoidR - d) / avoidR
-                steerX += (dx / d) * w * 2.1f
-                steerZ += (dz / d) * w * 2.1f
-            }
-        }
+        // Combine navigation steering, crowd separation, and dynamic OBB + wall feeler avoidance
+        collisionSolver.computeDynamicObstacleAvoidance(
+            npc = npc,
+            desiredX = desiredMoveX,
+            desiredZ = desiredMoveZ,
+            vehicles = vehicles,
+            out = avoidanceScratch
+        )
+        val steerX = desiredMoveX + perception.crowdSeparationX * 0.72f + avoidanceScratch.steerX
+        val steerZ = desiredMoveZ + perception.crowdSeparationZ * 0.72f + avoidanceScratch.steerZ
 
         val steerLen = sqrt(steerX * steerX + steerZ * steerZ)
         val dirX: Float
@@ -95,150 +103,166 @@ class NpcController(
         npc.vx = MathUtil.damp(npc.vx, desiredVx, accel, safeDt)
         npc.vz = MathUtil.damp(npc.vz, desiredVz, accel, safeDt)
 
-        val nextX = npc.x + npc.vx * safeDt
-        val nextZ = npc.z + npc.vz * safeDt
-
-        // Guard against walking into deep coastal/marina water
-        val nextY = navSystem.sampleWalkableHeight(nextX, nextZ, preferElevated = npc.y > 0.6f)
-        if (world.terrain.isDeepWaterBlocked(nextX, nextZ, nextY)) {
-            npc.vx = -npc.vx * 0.4f
-            npc.vz = -npc.vz * 0.4f
-            npc.stuckAccumulatorSec += safeDt * 2.5f
-        } else {
-            npc.x = nextX
-            npc.z = nextZ
-        }
-
-        resolveSolidBuildingSlide(npc)
-        applyVehicleSafetyCheck(npc, vehicles)
-        clampGroundAndBounds(npc)
+        // Sub-step horizontal displacement (<= 0.16 m per sub-step) so pedestrians never tunnel walls or vehicles
+        integrateSubSteppedHorizontal(npc, npc.vx, npc.vz, safeDt, vehicles, isKnockback = false)
 
         npc.horizontalSpeed = sqrt(npc.vx * npc.vx + npc.vz * npc.vz)
         npc.currentSector = SectorId.fromWorld(npc.x, npc.z)
 
-        // Stuck detection: if intended to walk/jog/cross but barely moved over ~2.6 seconds
+        // Stuck detection: if intended to walk/jog/cross but made insufficient progress over stuckTimeoutSec
         val progDx = npc.x - npc.lastProgressX
         val progDz = npc.z - npc.lastProgressZ
-        if (progDx * progDx + progDz * progDz > 0.70f * 0.70f) {
+        val progressMin = collisionSolver.spec.stuckProgressThresholdMeters
+        if (progDx * progDx + progDz * progDz > progressMin * progressMin) {
             npc.lastProgressX = npc.x
             npc.lastProgressZ = npc.z
             npc.stuckAccumulatorSec = 0f
             npc.stuckRecoveryAttempts = 0
+            npc.hasEscapeHeading = false
         } else {
             npc.stuckAccumulatorSec += safeDt
         }
-        return npc.stuckAccumulatorSec >= 2.6f
+        return npc.stuckAccumulatorSec >= collisionSolver.spec.stuckTimeoutSec
     }
 
     /**
-     * Slides NPC circle smoothly out of any overlapping solid building or prop AABB.
+     * Picks an unobstructed escape heading for `RECOVER_STUCK` by probing candidate angles
+     * against nearby walls, parked/moving vehicle OBBs, and deep water.
      */
-    private fun resolveSolidBuildingSlide(npc: NpcInstance) {
-        synchronized(solidScratch) {
-            world.spatialGrid.querySolidNearby(npc.x, npc.z, npcRadius + 1.2f, solidScratch)
-            for (i in solidScratch.indices) {
-                val box = solidScratch[i]
-                if (box.maxY <= npc.y + 0.35f || box.minY >= npc.y + 1.85f) continue
-                val cx = npc.x.coerceIn(box.minX, box.maxX)
-                val cz = npc.z.coerceIn(box.minZ, box.maxZ)
-                val dx = npc.x - cx
-                val dz = npc.z - cz
-                val dSq = dx * dx + dz * dz
-                if (dSq < npcRadius * npcRadius) {
-                    val dist = sqrt(dSq)
-                    if (dist > 1e-4f) {
-                        val push = npcRadius - dist + 0.01f
-                        val nx = dx / dist
-                        val nz = dz / dist
-                        npc.x += nx * push
-                        npc.z += nz * push
-                        // Cancel velocity component going into the wall
-                        val vn = npc.vx * nx + npc.vz * nz
-                        if (vn < 0f) {
-                            npc.vx -= nx * vn
-                            npc.vz -= nz * vn
-                        }
-                    } else {
-                        // Inside box center edge case: push toward nearest face
-                        val toMinX = abs(npc.x - box.minX)
-                        val toMaxX = abs(box.maxX - npc.x)
-                        val toMinZ = abs(npc.z - box.minZ)
-                        val toMaxZ = abs(box.maxZ - npc.z)
-                        val m = minOf(toMinX, toMaxX, toMinZ, toMaxZ)
-                        when (m) {
-                            toMinX -> npc.x = box.minX - npcRadius - 0.02f
-                            toMaxX -> npc.x = box.maxX + npcRadius + 0.02f
-                            toMinZ -> npc.z = box.minZ - npcRadius - 0.02f
-                            else -> npc.z = box.maxZ + npcRadius + 0.02f
-                        }
-                    }
-                }
-            }
+    fun chooseUnobstructedEscapeYawDeg(
+        npc: NpcInstance,
+        vehicles: List<VehicleInstance>
+    ): Float = collisionSolver.chooseUnobstructedEscapeYawDeg(npc, vehicles)
+
+    /**
+     * Cleanly relocates a persistently trapped NPC to the nearest unobstructed sidewalk node
+     * after exhausting normal stuck recovery attempts.
+     */
+    fun relocateStuckNpcSafely(
+        npc: NpcInstance,
+        vehicles: List<VehicleInstance>
+    ): Boolean {
+        val nearest = navSystem.findNearestNode(npc.x, npc.z)
+        if (nearest != null && collisionSolver.isPointClearOfObstacles(
+                nearest.position.x, nearest.position.z, nearest.position.y, vehicles, margin = 0.08f
+            )
+        ) {
+            npc.x = nearest.position.x
+            npc.y = nearest.position.y
+            npc.z = nearest.position.z
+            npc.vx = 0f
+            npc.vz = 0f
+            npc.knockbackVx = 0f
+            npc.knockbackVz = 0f
+            npc.lastProgressX = npc.x
+            npc.lastProgressZ = npc.z
+            npc.stuckAccumulatorSec = 0f
+            npc.stuckRecoveryAttempts = 0
+            npc.hasEscapeHeading = false
+            npc.currentSector = SectorId.fromWorld(npc.x, npc.z)
+            return true
         }
+        val safe = world.findNearestSafePosition(npc.positionVec())
+        npc.x = safe.x
+        npc.y = safe.y
+        npc.z = safe.z
+        npc.vx = 0f
+        npc.vz = 0f
+        npc.knockbackVx = 0f
+        npc.knockbackVz = 0f
+        npc.lastProgressX = npc.x
+        npc.lastProgressZ = npc.z
+        npc.stuckAccumulatorSec = 0f
+        npc.stuckRecoveryAttempts = 0
+        npc.hasEscapeHeading = false
+        npc.currentSector = SectorId.fromWorld(npc.x, npc.z)
+        return true
     }
 
-    /**
-     * Stable, non-graphic vehicle-vs-pedestrian collision handling:
-     * - Low-speed bump: smoothly separates pedestrian to side & triggers cautious step back
-     * - Faster vehicle impact: cleanly pushes pedestrian clear of vehicle hull, enters brief
-     *   non-graphic RECOVER_IMPACT stumble & recovery without physics explosions or terrain fall-through.
-     */
-    private fun applyVehicleSafetyCheck(npc: NpcInstance, vehicles: List<VehicleInstance>) {
-        for (i in vehicles.indices) {
-            val v = vehicles[i]
-            val vx = v.position.x
-            val vz = v.position.z
-            val dx = npc.x - vx
-            val dz = npc.z - vz
-            val maxR = maxOf(v.category.halfWidth, v.category.halfLength) + npcRadius + 0.45f
-            if (dx * dx + dz * dz > maxR * maxR) continue
+    private fun stepKnockbackSlide(
+        npc: NpcInstance,
+        safeDt: Float,
+        vehicles: List<VehicleInstance>
+    ) {
+        val speed = sqrt(npc.knockbackVx * npc.knockbackVx + npc.knockbackVz * npc.knockbackVz)
+        if (speed > 0.05f) {
+            integrateSubSteppedHorizontal(npc, npc.knockbackVx, npc.knockbackVz, safeDt, vehicles, isKnockback = true)
+            val decel = collisionSolver.spec.knockbackFrictionDecelMps2 * safeDt
+            val newSpeed = (speed - decel).coerceAtLeast(0f)
+            val ratio = if (speed > 1e-4f) newSpeed / speed else 0f
+            npc.knockbackVx *= ratio
+            npc.knockbackVz *= ratio
+            npc.vx = npc.knockbackVx
+            npc.vz = npc.knockbackVz
+            npc.horizontalSpeed = newSpeed
+        } else {
+            npc.knockbackVx = 0f
+            npc.knockbackVz = 0f
+            npc.vx = 0f
+            npc.vz = 0f
+            npc.horizontalSpeed = 0f
+            collisionSolver.resolveNpcVsVehicles(npc, vehicles, safeDt, impactScratch)
+            collisionSolver.resolveNpcVsStaticSolids(npc, cancelVelocity = true)
+            clampGroundAndBounds(npc)
+        }
+        npc.currentSector = SectorId.fromWorld(npc.x, npc.z)
+    }
 
-            // Transform NPC into vehicle local frame
-            val rad = Math.toRadians(v.yawDeg.toDouble())
-            val fwdX = sin(rad).toFloat()
-            val fwdZ = cos(rad).toFloat()
-            val rightX = fwdZ
-            val rightZ = -fwdX
+    private fun integrateSubSteppedHorizontal(
+        npc: NpcInstance,
+        velX: Float,
+        velZ: Float,
+        safeDt: Float,
+        vehicles: List<VehicleInstance>,
+        isKnockback: Boolean
+    ) {
+        val totalDx = velX * safeDt
+        val totalDz = velZ * safeDt
+        val totalDist = sqrt(totalDx * totalDx + totalDz * totalDz)
+        val maxSubStep = collisionSolver.spec.maxHorizontalSubStepMeters
+        val subSteps = if (totalDist <= maxSubStep) {
+            1
+        } else {
+            ceil(totalDist / maxSubStep).toInt().coerceIn(1, collisionSolver.spec.maxSubStepsPerFrame)
+        }
+        val subDt = safeDt / subSteps
+        val stepDx = totalDx / subSteps
+        val stepDz = totalDz / subSteps
 
-            val localRight = dx * rightX + dz * rightZ
-            val localFwd = dx * fwdX + dz * fwdZ
-            val halfW = v.category.halfWidth + npcRadius + 0.15f
-            val halfL = v.category.halfLength + npcRadius + 0.15f
+        for (s in 0 until subSteps) {
+            val prevX = npc.x
+            val prevZ = npc.z
+            val nextX = prevX + stepDx
+            val nextZ = prevZ + stepDz
 
-            if (abs(localRight) < halfW && abs(localFwd) < halfL) {
-                // Push clear along shortest escape axis (prefer lateral clearance so pedestrian steps clear of hood)
-                val penRight = halfW - abs(localRight)
-                val penFwd = halfL - abs(localFwd)
-                val signR = if (localRight >= 0f) 1f else -1f
-                val signF = if (localFwd >= 0f) 1f else -1f
-
-                if (penRight <= penFwd * 1.25f) {
-                    val push = penRight + 0.25f
-                    npc.x += rightX * signR * push
-                    npc.z += rightZ * signR * push
+            // Guard against walking or being knocked into deep coastal/marina water
+            val nextY = navSystem.sampleWalkableHeight(nextX, nextZ, preferElevated = npc.y > 0.6f)
+            if (world.terrain.isDeepWaterBlocked(nextX, nextZ, nextY)) {
+                val tryXFloor = navSystem.sampleWalkableHeight(nextX, prevZ, preferElevated = npc.y > 0.6f)
+                val tryZFloor = navSystem.sampleWalkableHeight(prevX, nextZ, preferElevated = npc.y > 0.6f)
+                val canX = !world.terrain.isDeepWaterBlocked(nextX, prevZ, tryXFloor)
+                val canZ = !world.terrain.isDeepWaterBlocked(prevX, nextZ, tryZFloor)
+                if (canX && !canZ) {
+                    npc.x = nextX
+                } else if (canZ && !canX) {
+                    npc.z = nextZ
+                } else if (isKnockback) {
+                    npc.knockbackVx = 0f
+                    npc.knockbackVz = 0f
                 } else {
-                    val push = penFwd + 0.25f
-                    npc.x += fwdX * signF * push
-                    npc.z += fwdZ * signF * push
+                    npc.vx = -npc.vx * 0.4f
+                    npc.vz = -npc.vz * 0.4f
+                    npc.stuckAccumulatorSec += subDt * 2.2f
                 }
-
-                val speed = abs(v.forwardSpeedMps)
-                if (speed > 2.4f && npc.state != NpcBehaviorState.RECOVER_IMPACT) {
-                    npc.threatSourceX = vx
-                    npc.threatSourceZ = vz
-                    npc.impactRecoveryTimerSec = if (speed > 7.5f) 1.55f else 0.95f
-                    npc.vx = rightX * signR * (1.8f + (speed * 0.15f).coerceAtMost(2.2f))
-                    npc.vz = rightZ * signR * (1.8f + (speed * 0.15f).coerceAtMost(2.2f))
-                    npc.transitionState(NpcBehaviorState.RECOVER_IMPACT, npc.impactRecoveryTimerSec)
-                    npc.reservedActivity?.release(npc.npcId)
-                    npc.reservedActivity = null
-                    npc.path.clear()
-                } else if (speed > 0.6f && npc.state != NpcBehaviorState.FLEE_DANGER && npc.state != NpcBehaviorState.RECOVER_IMPACT) {
-                    npc.threatSourceX = vx
-                    npc.threatSourceZ = vz
-                    npc.transitionState(NpcBehaviorState.REACT_VEHICLE, 1.3f)
-                }
+            } else {
+                npc.x = nextX
+                npc.z = nextZ
             }
+
+            // Static solids -> Vehicles -> Static solids invariant so vehicles never shove NPCs into walls
+            collisionSolver.resolveNpcVsStaticSolids(npc, cancelVelocity = true)
+            collisionSolver.resolveNpcVsVehicles(npc, vehicles, subDt, impactScratch)
+            clampGroundAndBounds(npc)
         }
     }
 
@@ -251,6 +275,8 @@ class NpcController(
             npc.z = safe.z
             npc.vx = 0f
             npc.vz = 0f
+            npc.knockbackVx = 0f
+            npc.knockbackVz = 0f
             return
         }
         npc.x = npc.x.coerceIn(-limit, limit)

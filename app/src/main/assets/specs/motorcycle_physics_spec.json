@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "project": "Project Infinity: Open World",
+  "specId": "motorcycle_physics_v1",
+  "revision": "PHASE-3.3.4-R2",
+  "units": {
+    "mass": "kg",
+    "length": "m",
+    "force": "N",
+    "speed": "km/h or m/s (explicitly suffixed)",
+    "acceleration": "m/s^2",
+    "angle": "degrees",
+    "angularRate": "deg/s"
+  },
+  "coordinateSystem": {
+    "upAxis": "+Y",
+    "localForwardAxis": "+Z",
+    "localLeftAxis": "+X",
+    "steerConvention": "+1.0 steers left (+yaw, negative roll/lean into left turn); -1.0 steers right (-yaw, positive roll/lean into right turn).",
+    "godotMappingNote": "In Godot (-Z forward), map forward thrust along -basis.z, left steer around +basis.y, and roll lean around local Z with matching inward sign."
+  },
+  "vehicle": {
+    "id": "motorcycle",
+    "displayName": "Strada Volt 900",
+    "asset": "models/vehicles/vehicle_motorcycle.glb",
+    "soundProfile": "MOTORCYCLE_TWIN"
+  },
+  "massAndGeometry": {
+    "bikeMassKg": 210.0,
+    "riderMassKg": 75.0,
+    "totalMassKg": 285.0,
+    "wheelbaseMeters": 1.48,
+    "wheelRadiusMeters": 0.33,
+    "centerOfGravityHeightMeters": 0.62,
+    "gravityMps2": 9.81
+  },
+  "powertrain": {
+    "peakDriveForceN": 1980.0,
+    "maxSpeedKmh": 162.0,
+    "maxReverseKmh": 6.5,
+    "reverseForceRatio": 0.28,
+    "throttleRiseRatePerSec": 3.0,
+    "throttleFallRatePerSec": 6.5,
+    "throttleCurveExponent": 1.35,
+    "launchTractionRampSpeedMps": 4.5,
+    "launchTractionMinFactor": 0.65,
+    "speedLimiterStartRatio": 0.85,
+    "speedLimiterMinFactor": 0.28,
+    "gearSpeedThresholdsKmh": [0.0, 36.0, 68.0, 98.0, 124.0, 145.0, 162.0],
+    "gearTorqueMultipliers": [1.05, 0.92, 0.78, 0.66, 0.58, 0.54],
+    "idleRpm": 1050.0,
+    "redlineRpm": 7400.0
+  },
+  "brakingAndResistance": {
+    "maxBrakeForceN": 2565.0,
+    "brakeRiseRatePerSec": 5.5,
+    "brakeFallRatePerSec": 10.0,
+    "handbrakeRearForceN": 1710.0,
+    "engineBrakingDecelMps2": 1.75,
+    "engineBrakingMinSpeedMps": 1.2,
+    "airDensityKgPerM3": 1.225,
+    "aeroDragAreaCdA": 0.42,
+    "rollingResistanceCoeff": 0.017,
+    "corneringBrakeGripPenalty": 0.18
+  },
+  "steeringAndStability": {
+    "lowSpeedMaxSteerDeg": 28.0,
+    "highSpeedMinSteerDeg": 0.45,
+    "maxCorneringLatAccelMps2": 9.2,
+    "maxYawRateDegPerSec": 88.0,
+    "steerInputExponent": 1.35,
+    "steerTurnInRateLowSpeed": 6.4,
+    "steerTurnInRateHighSpeed": 4.2,
+    "steerSelfCenterRate": 9.2,
+    "yawRateDamping": 9.5,
+    "lateralGripAsphalt": 1.24,
+    "offroadGripFactor": 0.72,
+    "lateralSlipInjectionFactor": 0.035,
+    "handbrakeLateralSlipFactor": 0.18,
+    "handbrakeLateralGripRatio": 0.58,
+    "lateralFrictionScale": 16.5
+  },
+  "balanceAndLeaning": {
+    "maxLeanAngleDeg": 32.0,
+    "leanStartSpeedMps": 0.6,
+    "leanFullSpeedMps": 3.6,
+    "leanResponseStiffness": 46.0,
+    "leanDampingRatio": 0.92,
+    "maxLeanRateDegPerSec": 140.0,
+    "leanSurfaceGripFloor": 0.72,
+    "maxPitchAccelDeg": 3.4,
+    "maxPitchBrakeDeg": 4.6,
+    "pitchAccelGain": 0.46
+  },
+  "targetBenchmarks": {
+    "speedAt095SecMaxKmh": 26.0,
+    "time0To47KmhRangeSec": [1.8, 3.0],
+    "time0To100KmhRangeSec": [4.8, 7.2],
+    "brake60To0AvgDecelRangeMps2": [6.5, 9.8],
+    "cityMaxYawRateAt55KmhDegPerSec": 45.0,
+    "highwayMaxYawRateAt130KmhDegPerSec": 22.0
+  }
+}

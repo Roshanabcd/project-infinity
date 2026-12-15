@@ -508,12 +508,14 @@ fun HudOverlay(
 
                     if (nearbyName != null) {
                         val enterCd = stringResource(R.string.cd_enter_vehicle)
+                        val nearbyDisabled = vehicleTelemetry.nearbyVehicleEngineDisabled
+                        val enterAccent = if (nearbyDisabled) StaminaExhausted else SolarAmber
                         Row(
                             modifier = Modifier
                                 .height(50.dp)
                                 .clip(RoundedCornerShape(25.dp))
                                 .background(ObsidianBg.copy(alpha = 0.90f))
-                                .border(1.8.dp, SolarAmber, RoundedCornerShape(25.dp))
+                                .border(1.8.dp, enterAccent, RoundedCornerShape(25.dp))
                                 .clickable(onClick = onEnterVehicle)
                                 .padding(horizontal = 18.dp)
                                 .semantics { contentDescription = enterCd }
@@ -521,12 +523,21 @@ fun HudOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = SolarAmber, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "ENTER ${nearbyName.uppercase()}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
-                            )
+                            Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = enterAccent, modifier = Modifier.size(20.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    text = "ENTER ${nearbyName.uppercase()}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextPrimary
+                                )
+                                if (nearbyDisabled) {
+                                    Text(
+                                        text = "ENGINE DISABLED · ${vehicleTelemetry.nearbyVehicleHealth.toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StaminaExhausted
+                                    )
+                                }
+                            }
                         }
 
                         if (vehicleTelemetry.nearGarageBay) {
@@ -644,9 +655,25 @@ private fun PerformanceDiagnosticsCard(
             color = ElectricCyan
         )
         Text(
-            text = String.format("FPS: %d  (%.1f ms · CPU %.1f ms)", snapshot.fps, snapshot.frameTimeMs, snapshot.cpuRenderMs),
+            text = String.format(
+                "FPS: %d  (avg %.1f · p95 %.1f ms · CPU %.1f ms)",
+                snapshot.fps,
+                snapshot.frameTimeMs,
+                snapshot.p95FrameTimeMs,
+                snapshot.cpuRenderMs
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = TextPrimary
+        )
+        Text(
+            text = String.format(
+                "Spike: %.1f ms · Jank: %.0f%% · ShStride: %dx",
+                snapshot.maxFrameSpikeMs,
+                snapshot.jankFramePercent,
+                snapshot.shadowPassStride
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
         )
         Text(
             text = "Draws: ${snapshot.drawCalls}  ·  Tris: ${snapshot.triangles / 1000}k",
@@ -713,7 +740,18 @@ private fun PerformanceDiagnosticsCard(
             color = TextSecondary
         )
         Text(
-            text = String.format("Adaptive: %s · Phys: %.2fms", snapshot.adaptiveStatusLabel, snapshot.collisionMs),
+            text = String.format(
+                "Heap: %.0f/%.0f MB (%s) · Phys: %.2fms",
+                snapshot.heapUsedMb,
+                snapshot.heapMaxMb,
+                snapshot.memoryPressureLabel,
+                snapshot.collisionMs
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
+        Text(
+            text = "Adaptive: ${snapshot.adaptiveStatusLabel}",
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary
         )

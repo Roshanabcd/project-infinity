@@ -366,7 +366,8 @@ class TrafficManager(
         rebuildActiveVehiclesScratch()
 
         // 8. Refresh congestion map, GPS rerouting weights & diagnostics snapshot every 10 frames
-        if (frameCounter % 10 == 0 || settings.showTrafficDiagnostics) {
+        // (Phase 3.3.4-R7: never rebuild maps on every single frame even when dev overlay is enabled)
+        if (frameCounter == 1 || frameCounter % 10 == 0) {
             refreshCongestionAndDiagnostics(
                 aiMs = aiMs,
                 physMs = physMs,
@@ -387,6 +388,9 @@ class TrafficManager(
         }
     }
 
+    private val segCountsScratch = HashMap<String, Int>(24)
+    private val segSpeedRatioSumsScratch = HashMap<String, Float>(24)
+
     private fun refreshCongestionAndDiagnostics(
         aiMs: Float,
         physMs: Float,
@@ -402,8 +406,8 @@ class TrafficManager(
         var speedSumKmh = 0f
         var activeDrivingCount = 0
 
-        val segCounts = HashMap<String, Int>(24)
-        val segSpeedRatioSums = HashMap<String, Float>(24)
+        val segCounts = segCountsScratch.apply { clear() }
+        val segSpeedRatioSums = segSpeedRatioSumsScratch.apply { clear() }
 
         for (i in pool.indices) {
             val e = pool[i]

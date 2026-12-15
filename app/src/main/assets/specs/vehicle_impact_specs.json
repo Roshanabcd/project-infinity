@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "project": "Project Infinity: Open World",
+  "specId": "vehicle_to_vehicle_impact_v1",
+  "revision": "PHASE-3.3.4-R3",
+  "units": "SI (meters, seconds, kilograms, degrees)",
+  "referenceCollisionSpec": "specs/vehicle_collision_specs.json",
+  "coordinateSystem": {
+    "upAxis": "+Y",
+    "vehicleLocalForwardAxis": "+Z",
+    "vehicleLocalDriverSideAxis": "+X",
+    "yawDegreesConvention": "Yaw 0 faces +Z; forward = (sin(yaw), 0, cos(yaw)); driverLeft = (cos(yaw), 0, -sin(yaw)). In Godot (-Z forward), map local +Z to -Z or rotate vehicle visual root 180 deg around Y."
+  },
+  "solver": {
+    "algorithm": "2D_SAT_OBB_WITH_IMPULSE_AND_SUBSTEPPING",
+    "maxDisplacementPerSubStepMeters": 0.30,
+    "maxSubStepsPerFrame": 10,
+    "positionalSlopMeters": 0.005,
+    "positionalCorrectionPercent": 1.00,
+    "separationSafetyPaddingMeters": 0.012,
+    "verticalOverlapMarginMeters": 0.15,
+    "maxPairwiseSolverIterations": 3
+  },
+  "impactResponse": {
+    "lowSpeedThresholdMps": 3.0,
+    "midSpeedThresholdMps": 12.0,
+    "highSpeedThresholdMps": 24.0,
+    "lowSpeedRestitution": 0.04,
+    "midSpeedRestitution": 0.14,
+    "highSpeedRestitution": 0.18,
+    "tangentialFrictionCoeff": 0.28,
+    "parkedHandbrakeEffectiveMassMult": 1.35,
+    "parkedWakeSpeedThresholdMps": 0.85,
+    "maxImpulseDeltaVMps": 28.0,
+    "maxPostImpactSpeedFloorMps": 45.0,
+    "angularYawImpulseScale": 0.55,
+    "maxCollisionYawRateDegPerSec": 85.0,
+    "trafficIncidentSpeedThresholdMps": 3.2
+  },
+  "damage": {
+    "minDamageClosingSpeedMps": 3.0,
+    "damagePerMps": 2.35,
+    "minAppliedDamage": 1.2,
+    "maxSingleImpactDamage": 42.0,
+    "massDamageExponent": 0.65,
+    "minMassRatioFactor": 0.40,
+    "maxMassRatioFactor": 1.85,
+    "directionMultipliers": {
+      "HEAD_ON": 1.25,
+      "T_BONE": 1.15,
+      "REAR_END": 1.00,
+      "OBLIQUE": 0.90,
+      "SIDESWIPE": 0.55
+    }
+  },
+  "vehicles": [
+    {
+      "id": "sports_car",
+      "displayName": "Veloce Apex GT",
+      "massKg": 1380.0,
+      "halfWidth": 0.99,
+      "halfLength": 2.31,
+      "height": 1.26,
+      "centerZ": 0.023,
+      "structuralToughness": 0.94,
+      "maxSpeedKmh": 210.0
+    },
+    {
+      "id": "luxury_sedan",
+      "displayName": "Aurelia Sovereign",
+      "massKg": 1760.0,
+      "halfWidth": 0.97,
+      "halfLength": 2.46,
+      "height": 1.46,
+      "centerZ": 0.032,
+      "structuralToughness": 1.02,
+      "maxSpeedKmh": 178.0
+    },
+    {
+      "id": "compact_hatchback",
+      "displayName": "Kova Pulse",
+      "massKg": 1140.0,
+      "halfWidth": 0.89,
+      "halfLength": 1.95,
+      "height": 1.48,
+      "centerZ": 0.023,
+      "structuralToughness": 0.92,
+      "maxSpeedKmh": 142.0
+    },
+    {
+      "id": "suv",
+      "displayName": "Titan Ridge X",
+      "massKg": 2180.0,
+      "halfWidth": 1.04,
+      "halfLength": 2.43,
+      "height": 1.91,
+      "centerZ": 0.022,
+      "structuralToughness": 1.14,
+      "maxSpeedKmh": 156.0
+    },
+    {
+      "id": "pickup_truck",
+      "displayName": "Bramwell Hauler",
+      "massKg": 2480.0,
+      "halfWidth": 1.06,
+      "halfLength": 2.67,
+      "height": 1.88,
+      "centerZ": 0.022,
+      "structuralToughness": 1.20,
+      "maxSpeedKmh": 145.0
+    },
+    {
+      "id": "delivery_van",
+      "displayName": "Metro Cargo V8",
+      "massKg": 2720.0,
+      "halfWidth": 1.04,
+      "halfLength": 2.64,
+      "height": 2.26,
+      "centerZ": -0.028,
+      "structuralToughness": 1.22,
+      "maxSpeedKmh": 124.0
+    },
+    {
+      "id": "motorcycle",
+      "displayName": "Strada Volt 900",
+      "massKg": 285.0,
+      "halfWidth": 0.42,
+      "halfLength": 1.08,
+      "height": 1.20,
+      "centerZ": 0.0,
+      "structuralToughness": 0.78,
+      "maxSpeedKmh": 162.0
+    },
+    {
+      "id": "bicycle",
+      "displayName": "Veloce Trail 21",
+      "massKg": 92.0,
+      "halfWidth": 0.34,
+      "halfLength": 0.94,
+      "height": 1.06,
+      "centerZ": 0.0,
+      "structuralToughness": 0.72,
+      "maxSpeedKmh": 36.0
+    }
+  ]
+}

@@ -1,36 +1,48 @@
 package com.example.game.npc
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import com.example.game.audio.AudioManager
+import com.example.game.audio.CharacterAudioEventRecord
+import com.example.game.audio.CharacterFootstepAudioSpec
+import com.example.game.audio.FootSide
+import com.example.game.audio.FootstepSurface
 import com.example.game.settings.GameSettings
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
- * Phase 3.1 Lightweight Offline Procedural Pedestrian Audio Manager:
- * - Generates compact 22.05 kHz mono PCM cues offline (soft footsteps, friendly greeting chime, startled cue)
- * - Enforces strict distance attenuation & simultaneous voice cap (<= 3 voices, cooldown gated)
+ * Phase 3.1 + Phase 3.3.4-R6 Offline Spatial Pedestrian Audio Manager:
+ * - Routes realistic surface-dependent, stereo-panned, distance-attenuated, air-absorbed NPC footsteps
+ *   through the shared [AudioManager] pooled [com.example.game.audio.OfflineStereoAudioMixer] (zero
+ *   thread-per-step overhead, max 5 simultaneous NPC voices, per-NPC + global stagger cooldowns)
+ * - Preserves friendly greeting acknowledgment and startled reaction cues
  * - Tracks gentle ambient crowd murmur intensity scaled by nearby visible pedestrian density
- * - Supports enableAudioHardware = false for deterministic JVM unit tests
+ * - Supports `enableAudioHardware = false` for deterministic JVM unit tests
  */
 class NpcAudioManager(
-    private val enableAudioHardware: Boolean = true
+    private val enableAudioHardware: Boolean = true,
+    sharedAudioManager: AudioManager? = null
 ) {
     companion object {
-        private const val SAMPLE_RATE = 22050
-        private const val MAX_FOOTSTEP_RANGE = 16.0f
+        private const val SAMPLE_RATE = CharacterFootstepAudioSpec.SAMPLE_RATE_HZ
+        private const val MAX_FOOTSTEP_RANGE = 18.0f
         private const val MAX_REACTION_RANGE = 22.0f
     }
+
+    private val ownAudioManager: AudioManager? = if (sharedAudioManager == null) {
+        AudioManager(enableHardwarePlayback = enableAudioHardware)
+    } else {
+        null
+    }
+    private val audioEngine: AudioManager = sharedAudioManager ?: ownAudioManager!!
 
     @Volatile
     private var paused: Boolean = false
     @Volatile
     private var released: Boolean = false
 
-    private var footstepCooldownSec: Float = 0f
+    private var footstepGlobalCooldownSec: Float = 0f
     private var reactionCooldownSec: Float = 0f
     private var greetingCooldownSec: Float = 0f
 
@@ -38,14 +50,19 @@ class NpcAudioManager(
         private set
     var lastPlayedCueGain: Float = 0f
         private set
+    var lastPlayedFootstepPan: Float = 0f
+        private set
+    var lastPlayedFootstepSurface: FootstepSurface? = null
+        private set
+    var lastFootstepRecord: CharacterAudioEventRecord? = null
+        private set
     var totalCuesTriggered: Int = 0
         private set
+    var totalSpatialFootstepsTriggered: Int = 0
+        private set
 
-    private val softStepPcm: ShortArray by lazy { synthesizeSoftFootstep() }
     private val greetingPcm: ShortArray by lazy { synthesizeGreetingAck() }
     private val startledPcm: ShortArray by lazy { synthesizeStartledCue() }
-
-    private var activeVoiceCount: Int = 0
 
     fun update(
         dt: Float,
@@ -53,9 +70,15 @@ class NpcAudioManager(
         settings: GameSettings
     ) {
         val safeDt = dt.coerceIn(0f, 0.05f)
-        if (footstepCooldownSec > 0f) footstepCooldownSec = (footstepCooldownSec - safeDt).coerceAtLeast(0f)
-        if (reactionCooldownSec > 0f) reactionCooldownSec = (reactionCooldownSec - safeDt).coerceAtLeast(0f)
-        if (greetingCooldownSec > 0f) greetingCooldownSec = (greetingCooldownSec - safeDt).coerceAtLeast(0f)
+        if (footstepGlobalCooldownSec > 0f) {
+            footstepGlobalCooldownSec = (footstepGlobalCooldownSec - safeDt).coerceAtLeast(0f)
+        }
+        if (reactionCooldownSec > 0f) {
+            reactionCooldownSec = (reactionCooldownSec - safeDt).coerceAtLeast(0f)
+        }
+        if (greetingCooldownSec > 0f) {
+            greetingCooldownSec = (greetingCooldownSec - safeDt).coerceAtLeast(0f)
+        }
 
         val effectiveMaster = effectiveVolume(settings)
         val densityNorm = (nearbyVisibleNpcs / 14f).coerceIn(0f, 1f)
@@ -66,13 +89,90 @@ class NpcAudioManager(
         }
     }
 
-    fun playNpcFootstep(distanceMeters: Float, settings: GameSettings) {
+    /**
+     * Phase 3.3.4-R6 distance-based spatial stereo NPC footstep using actual ground surface,
+     * listener camera orientation, per-NPC cooldown, global stagger, and vehicle cabin muffling.
+     */
+    fun playSpatialNpcFootstep(
+        npc: NpcInstance,
+        surface: FootstepSurface,
+        listenerX: Float,
+        listenerZ: Float,
+        listenerYawDeg: Float,
+        playerInVehicle: Boolean,
+        elapsedWorldSec: Float,
+        settings: GameSettings
+    ): CharacterAudioEventRecord? {
+        if (paused || released || !settings.ambientPedestrianAudio) return null
+        val npcSpec = CharacterFootstepAudioSpec.npcSpatial
+        if (footstepGlobalCooldownSec > 0f) return null
+        if (elapsedWorldSec - npc.lastFootstepAudioTimeSec < npcSpec.perNpcMinIntervalSec) return null
+        if (npc.distanceToPlayer >= npcSpec.maxDistanceMeters) return null
+
+        val effVol = effectiveVolume(settings)
+        if (effVol <= 0.005f) return null
+
+        val isJogging = npc.animState == com.example.game.player.AnimationState.JOG || npc.horizontalSpeed > 2.3f
+        val record = audioEngine.playSpatialNpcFootstep(
+            npcId = npc.npcId,
+            surface = surface,
+            isJogging = isJogging,
+            footSide = npc.footstepSide,
+            npcX = npc.x,
+            npcZ = npc.z,
+            listenerX = listenerX,
+            listenerZ = listenerZ,
+            listenerYawDeg = listenerYawDeg,
+            insideVehicle = playerInVehicle,
+            effectiveSfxGain = effVol,
+            simTimeSec = elapsedWorldSec
+        ) ?: return null
+
+        npc.lastFootstepAudioTimeSec = elapsedWorldSec
+        footstepGlobalCooldownSec = npcSpec.globalMinIntervalSec
+        lastPlayedCueGain = record.gain
+        lastPlayedFootstepPan = record.pan
+        lastPlayedFootstepSurface = record.surface
+        lastFootstepRecord = record
+        totalCuesTriggered++
+        totalSpatialFootstepsTriggered++
+        return record
+    }
+
+    /**
+     * Backward-compatible distance-only NPC footstep helper (delegates cleanly to the spatial WAV engine).
+     */
+    fun playNpcFootstep(
+        distanceMeters: Float,
+        settings: GameSettings,
+        surface: FootstepSurface = FootstepSurface.CONCRETE
+    ) {
         if (paused || released || !settings.ambientPedestrianAudio) return
-        if (footstepCooldownSec > 0f || distanceMeters > MAX_FOOTSTEP_RANGE) return
-        val gain = computeAttenuatedGain(distanceMeters, MAX_FOOTSTEP_RANGE, 0.28f, settings)
-        if (gain <= 0.01f) return
-        footstepCooldownSec = 0.22f
-        triggerPcm(softStepPcm, gain)
+        if (footstepGlobalCooldownSec > 0f || distanceMeters >= MAX_FOOTSTEP_RANGE) return
+        val effVol = effectiveVolume(settings)
+        if (effVol <= 0.005f) return
+
+        val record = audioEngine.playSpatialNpcFootstep(
+            npcId = -1,
+            surface = surface,
+            isJogging = false,
+            footSide = FootSide.LEFT,
+            npcX = 0f,
+            npcZ = distanceMeters.coerceAtLeast(0f),
+            listenerX = 0f,
+            listenerZ = 0f,
+            listenerYawDeg = 0f,
+            insideVehicle = false,
+            effectiveSfxGain = effVol
+        ) ?: return
+
+        footstepGlobalCooldownSec = CharacterFootstepAudioSpec.npcSpatial.globalMinIntervalSec
+        lastPlayedCueGain = record.gain
+        lastPlayedFootstepPan = record.pan
+        lastPlayedFootstepSurface = record.surface
+        lastFootstepRecord = record
+        totalCuesTriggered++
+        totalSpatialFootstepsTriggered++
     }
 
     fun playNpcGreeting(distanceMeters: Float, settings: GameSettings) {
@@ -81,7 +181,7 @@ class NpcAudioManager(
         val gain = computeAttenuatedGain(distanceMeters, MAX_REACTION_RANGE, 0.42f, settings)
         if (gain <= 0.01f) return
         greetingCooldownSec = 0.45f
-        triggerPcm(greetingPcm, gain)
+        triggerVoiceCue(greetingPcm, gain)
     }
 
     fun playNpcStartled(distanceMeters: Float, settings: GameSettings) {
@@ -90,7 +190,7 @@ class NpcAudioManager(
         val gain = computeAttenuatedGain(distanceMeters, MAX_REACTION_RANGE, 0.48f, settings)
         if (gain <= 0.01f) return
         reactionCooldownSec = 0.70f
-        triggerPcm(startledPcm, gain)
+        triggerVoiceCue(startledPcm, gain)
     }
 
     fun computeAttenuatedGain(
@@ -104,72 +204,33 @@ class NpcAudioManager(
         if (vol <= 0.001f) return 0f
         val d = distanceMeters.coerceAtLeast(0f)
         if (d >= maxRangeMeters) return 0f
-        val falloff = 1f - (d / maxRangeMeters)
-        return (falloff * falloff * baseGain * vol).coerceIn(0f, 0.85f)
+        val refDist = CharacterFootstepAudioSpec.npcSpatial.refDistanceMeters.coerceAtMost(maxRangeMeters * 0.4f)
+        val falloff = if (d <= refDist) {
+            1f
+        } else {
+            val norm = ((d - refDist) / (maxRangeMeters - refDist).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+            (1f - norm).toDouble().pow(CharacterFootstepAudioSpec.npcSpatial.rolloffExponent.toDouble()).toFloat()
+        }
+        return (falloff * baseGain * vol).coerceIn(0f, 0.85f)
     }
 
     private fun effectiveVolume(settings: GameSettings): Float = settings.effectiveSfxGain
 
-    private fun triggerPcm(pcm: ShortArray, gain: Float) {
+    private fun triggerVoiceCue(pcm: ShortArray, gain: Float) {
         lastPlayedCueGain = gain
         totalCuesTriggered++
-        if (!enableAudioHardware || activeVoiceCount >= 3) return
-        activeVoiceCount++
-        val scaled = ShortArray(pcm.size) { i ->
-            (pcm[i] * gain).toInt().coerceIn(-32767, 32767).toShort()
-        }
-        Thread {
-            var track: AudioTrack? = null
-            try {
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                val fmt = AudioFormat.Builder()
-                    .setSampleRate(SAMPLE_RATE)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(attrs)
-                    .setAudioFormat(fmt)
-                    .setBufferSizeInBytes(scaled.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(scaled, 0, scaled.size)
-                track.play()
-                val durationMs = (scaled.size * 1000L) / SAMPLE_RATE + 25L
-                Thread.sleep(durationMs)
-            } catch (_: Throwable) {
-            } finally {
-                try {
-                    track?.stop()
-                    track?.release()
-                } catch (_: Throwable) {
-                }
-                activeVoiceCount = (activeVoiceCount - 1).coerceAtLeast(0)
-            }
-        }.start()
-    }
-
-    private fun synthesizeSoftFootstep(): ShortArray {
-        val len = (SAMPLE_RATE * 0.065).toInt()
-        val out = ShortArray(len)
-        var seed = 48271
-        for (i in 0 until len) {
-            val t = i.toFloat() / SAMPLE_RATE
-            val env = exp(-t * 48f)
-            seed = (seed * 1664525 + 1013904223)
-            val noise = ((seed ushr 16) and 0xFFFF) / 32768f - 1f
-            val thump = sin(2.0 * PI * 135.0 * t).toFloat()
-            val sample = (thump * 0.55f + noise * 0.35f) * env * 14000f
-            out[i] = sample.toInt().coerceIn(-32767, 32767).toShort()
-        }
-        return out
+        val stereo = gain * 0.7071f
+        audioEngine.stereoMixer.playVoice(
+            samples = pcm,
+            leftGain = stereo,
+            rightGain = stereo,
+            pitchRate = 1.0f,
+            lowPassCutoffHz = 7800f,
+            isNpcVoice = true
+        )
     }
 
     private fun synthesizeGreetingAck(): ShortArray {
-        // Warm two-note human-friendly acknowledgment chime
         val len = (SAMPLE_RATE * 0.16).toInt()
         val out = ShortArray(len)
         for (i in 0 until len) {
@@ -183,7 +244,6 @@ class NpcAudioManager(
     }
 
     private fun synthesizeStartledCue(): ShortArray {
-        // Short upward startled vocal-like inflection
         val len = (SAMPLE_RATE * 0.14).toInt()
         val out = ShortArray(len)
         for (i in 0 until len) {
@@ -198,14 +258,17 @@ class NpcAudioManager(
 
     fun onPause() {
         paused = true
+        ownAudioManager?.pauseAmbience()
     }
 
     fun onResume() {
         paused = false
+        ownAudioManager?.resumeAmbience()
     }
 
     fun release() {
         released = true
         paused = true
+        ownAudioManager?.release()
     }
 }

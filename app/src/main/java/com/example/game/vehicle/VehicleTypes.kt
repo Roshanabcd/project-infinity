@@ -266,16 +266,16 @@ enum class VehicleCategory(
         assetPath = "models/vehicles/vehicle_motorcycle.glb",
         driveType = VehicleDriveType.MOTORCYCLE,
         soundProfile = VehicleSoundProfile.MOTORCYCLE_TWIN,
-        massKg = 215f,
-        engineForceN = 3250f,
-        brakeForceN = 4400f,
-        maxSpeedKmh = 195f,
-        maxReverseKmh = 10f,
-        maxSteerDeg = 34f,
-        lateralGrip = 1.18f,
-        offroadGripFactor = 0.78f,
-        dragCoeff = 0.36f,
-        rollingResistance = 0.016f,
+        massKg = 285f, // 210 kg bike + 75 kg rider (matches MotorcyclePhysicsSpec.DEFAULT)
+        engineForceN = 1980f,
+        brakeForceN = 2565f,
+        maxSpeedKmh = 162f,
+        maxReverseKmh = 6.5f,
+        maxSteerDeg = 28f,
+        lateralGrip = 1.24f,
+        offroadGripFactor = 0.72f,
+        dragCoeff = 0.42f,
+        rollingResistance = 0.017f,
         halfWidth = 0.42f,
         halfLength = 1.08f,
         heightMeters = 1.18f,
@@ -470,10 +470,35 @@ class VehicleInstance(
     var groundedWheels: Int = if (category.isTwoWheeler) 2 else 4
 
     var currentGear: Int = 1 // -1 = R, 0 = N, 1..6 = forward gears
-    var engineRpm: Float = if (category.hasEngine) 850f else 0f
-    var engineRunning: Boolean = false
+    var engineRpm: Float = 0f
+    var engineState: VehicleEngineState = if (category.hasEngine) VehicleEngineState.OFF else VehicleEngineState.HUMAN_POWERED
+    var engineRunning: Boolean
+        get() = category.hasEngine &&
+            engineState == VehicleEngineState.RUNNING &&
+            damageTier != VehicleDamageTier.ENGINE_DISABLED &&
+            !VehicleHealthRecoverySpec.DEFAULT.isEngineFailed(health, category)
+        set(value) {
+            engineState = when {
+                !category.hasEngine -> VehicleEngineState.HUMAN_POWERED
+                damageTier == VehicleDamageTier.ENGINE_DISABLED ||
+                    VehicleHealthRecoverySpec.DEFAULT.isEngineFailed(health, category) -> VehicleEngineState.DISABLED
+                value -> VehicleEngineState.RUNNING
+                else -> VehicleEngineState.OFF
+            }
+            if (engineState == VehicleEngineState.RUNNING) {
+                val idle = VehicleHealthRecoverySpec.profileFor(category).idleRpm
+                if (engineRpm < idle) engineRpm = idle
+            } else {
+                smoothedThrottle = 0f
+                throttleInput = 0f
+                if (engineState == VehicleEngineState.DISABLED) engineRpm = 0f
+            }
+        }
     var throttleInput: Float = 0f
     var brakeInput: Float = 0f
+    var smoothedThrottle: Float = 0f
+    var smoothedBrake: Float = 0f
+    var leanRateDegPerSec: Float = 0f
     var handbrakeActive: Boolean = true
 
     var headlightsOn: Boolean
@@ -497,6 +522,30 @@ class VehicleInstance(
     var isTrafficVehicle: Boolean = false
     var physicsActive: Boolean = false
     var hasBeenModifiedByPlayer: Boolean = false
+    var pendingTrafficImpactSpeedMps: Float = 0f
+    var pendingTrafficImpactInvolvedPlayer: Boolean = false
+
+    val isEngineDisabled: Boolean
+        get() = category.hasEngine && (
+            damageTier == VehicleDamageTier.ENGINE_DISABLED ||
+                engineState == VehicleEngineState.DISABLED ||
+                VehicleHealthRecoverySpec.DEFAULT.isEngineFailed(health, category)
+            )
+
+    val canAccelerate: Boolean
+        get() = if (!category.hasEngine) {
+            true
+        } else {
+            engineState == VehicleEngineState.RUNNING && !isEngineDisabled
+        }
+
+    val engineStatusLabel: String
+        get() = when {
+            !category.hasEngine -> VehicleEngineState.HUMAN_POWERED.displayLabel
+            isEngineDisabled -> VehicleEngineState.DISABLED.displayLabel
+            engineState == VehicleEngineState.RUNNING -> VehicleEngineState.RUNNING.displayLabel
+            else -> VehicleEngineState.OFF.displayLabel
+        }
 
     val isEnterableByPlayer: Boolean
         get() = !isOccupiedByPlayer &&
@@ -524,12 +573,22 @@ class VehicleInstance(
         lateralSpeedMps = 0f
         yawRateDegPerSec = 0f
         steerAngleDeg = 0f
+        smoothedThrottle = 0f
+        smoothedBrake = 0f
+        throttleInput = 0f
+        brakeInput = 0f
+        leanRateDegPerSec = 0f
+        currentGear = 1
+        engineRpm = 0f
         handbrakeActive = true
-        engineRunning = false
+        hazardsOn = false
         health = 100f
         damageTier = VehicleDamageTier.PRISTINE
+        engineState = if (category.hasEngine) VehicleEngineState.OFF else VehicleEngineState.HUMAN_POWERED
         doorOpenAmount = 0f
         isSkidding = false
+        pendingTrafficImpactSpeedMps = 0f
+        pendingTrafficImpactInvolvedPlayer = false
         if (!isTrafficVehicle && !isOccupiedByPlayer) {
             occupancyState = VehicleOccupancyState.PARKED
             driverNpcId = -1
@@ -546,6 +605,8 @@ data class VehicleHudTelemetry(
     val nearbyVehicleId: String? = null,
     val nearbyVehicleName: String? = null,
     val nearbyVehicleCategory: VehicleCategory? = null,
+    val nearbyVehicleEngineDisabled: Boolean = false,
+    val nearbyVehicleHealth: Float = 100f,
     val nearGarageBay: Boolean = false,
     val activeVehicleId: String? = null,
     val activeVehicleName: String = "",
@@ -556,6 +617,7 @@ data class VehicleHudTelemetry(
     val maxRpm: Float = 7500f,
     val health: Float = 100f,
     val damageTier: VehicleDamageTier = VehicleDamageTier.PRISTINE,
+    val engineState: VehicleEngineState = VehicleEngineState.OFF,
     val engineRunning: Boolean = false,
     val headlightsOn: Boolean = false,
     val hazardsOn: Boolean = false,

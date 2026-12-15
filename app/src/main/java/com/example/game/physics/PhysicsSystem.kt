@@ -4,6 +4,7 @@ import com.example.game.math.AABB
 import com.example.game.math.Vec3
 import com.example.game.world.SpatialColliderGrid
 import com.example.game.world.TerrainSystem
+import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.sqrt
 
@@ -16,10 +17,11 @@ data class PhysicsMoveResult(
 )
 
 /**
- * Deterministic 3D capsule/cylinder vs. AABB + Terrain heightfield collision solver:
+ * Deterministic 3D capsule/cylinder vs. AABB + Dynamic OBB (Vehicles) + Terrain heightfield solver:
  * - Spatial sector partitioning (O(1) local collider lookup across the 600m x 600m world)
  * - Smooth horizontal wall sliding (buildings, poles, containers, trees, guardrails, perimeter walls)
- * - Automatic step-up over sidewalks/curbs & gentle hills (<= 0.34m)
+ * - Yaw-oriented vehicle OBB collision with anti-tunneling sub-stepping for walk, sprint, crouch & jump
+ * - Automatic step-up over sidewalks/curbs & gentle hills (<= 0.34m) without stepping into vehicle hulls
  * - Walkable sloped terrain (Countryside rolling hills, Coastal sandy beach, elevated bridges & piers)
  * - Safe coastal shoreline deep-water boundary (blocks walking into deep ocean while allowing bridges & piers)
  * - Fast spatial raycast occlusion solver for third-person camera collision avoidance
@@ -59,76 +61,108 @@ class PhysicsSystem(
         return groundY
     }
 
-    fun moveCharacter(
-        currentPos: Vec3,
-        horizontalVelocity: Vec3,
-        currentVelocityY: Float,
+    /**
+     * Pushes a world position horizontally outside any overlapping dynamic OBB (e.g., parked vehicles)
+     * when restoring an on-foot save or validating an exit spot.
+     */
+    fun resolveDynamicBoxOverlapXZ(
+        pos: Vec3,
         radius: Float,
-        height: Float,
-        dt: Float
-    ): PhysicsMoveResult {
-        val startNs = System.nanoTime()
-        val safeDt = dt.coerceIn(0f, 0.05f)
-        var x = currentPos.x + horizontalVelocity.x * safeDt
-        var z = currentPos.z + horizontalVelocity.z * safeDt
-        var hitWall = false
-
-        // Clamp strictly inside world perimeter boundaries
+        dynamicBoxes: List<OrientedBoxCollider>,
+        characterHeight: Float = 1.78f
+    ): Vec3 {
+        if (dynamicBoxes.isEmpty()) return pos
+        var x = pos.x
+        var z = pos.z
+        val footY = pos.y
+        val headY = pos.y + characterHeight
         val minBound = -worldHalfExtent + radius
         val maxBound = worldHalfExtent - radius
-        if (x < minBound) { x = minBound; hitWall = true }
-        if (x > maxBound) { x = maxBound; hitWall = true }
-        if (z < minBound) { z = minBound; hitWall = true }
-        if (z > maxBound) { z = maxBound; hitWall = true }
 
-        // Prevent walking into deep unwalkable ocean/marina water (unless elevated on pier/bridge!)
-        if (terrain != null) {
-            val probeFloor = getGroundHeightAt(x, z, currentPos.y)
-            if (terrain.isDeepWaterBlocked(x, z, probeFloor)) {
-                // Allow sliding along shoreline axis that remains walkable
-                val tryXFloor = getGroundHeightAt(x, currentPos.z, currentPos.y)
-                val tryZFloor = getGroundHeightAt(currentPos.x, z, currentPos.y)
-                val canMoveX = !terrain.isDeepWaterBlocked(x, currentPos.z, tryXFloor)
-                val canMoveZ = !terrain.isDeepWaterBlocked(currentPos.x, z, tryZFloor)
-                if (canMoveX && !canMoveZ) {
-                    z = currentPos.z
-                } else if (canMoveZ && !canMoveX) {
-                    x = currentPos.x
-                } else {
-                    x = currentPos.x
-                    z = currentPos.z
+        repeat(3) {
+            var moved = false
+            for (i in dynamicBoxes.indices) {
+                val box = dynamicBoxes[i]
+                if (box.minY >= headY) continue
+                if (box.allowRoofStand && footY >= box.maxY - VehicleCollisionSpecs.ROOF_LANDING_TOLERANCE) continue
+                if (!box.allowRoofStand && footY >= box.maxY) continue
+
+                val lx = box.worldToLocalX(x, z)
+                val lz = box.worldToLocalZ(x, z)
+                val clampedX = lx.coerceIn(-box.halfWidth, box.halfWidth)
+                val clampedZ = lz.coerceIn(-box.halfLength, box.halfLength)
+                val rlx = lx - clampedX
+                val rlz = lz - clampedZ
+                val distSq = rlx * rlx + rlz * rlz
+
+                if (distSq < radius * radius) {
+                    moved = true
+                    var pushLocalX = 0f
+                    var pushLocalZ = 0f
+                    if (distSq > 1e-8f) {
+                        val dist = sqrt(distSq)
+                        val push = radius - dist + 0.002f
+                        pushLocalX = (rlx / dist) * push
+                        pushLocalZ = (rlz / dist) * push
+                    } else {
+                        val penNegX = lx + box.halfWidth
+                        val penPosX = box.halfWidth - lx
+                        val penNegZ = lz + box.halfLength
+                        val penPosZ = box.halfLength - lz
+                        val minPen = min(min(penNegX, penPosX), min(penNegZ, penPosZ))
+                        when (minPen) {
+                            penNegX -> pushLocalX = -(penNegX + radius + 0.002f)
+                            penPosX -> pushLocalX = penPosX + radius + 0.002f
+                            penNegZ -> pushLocalZ = -(penNegZ + radius + 0.002f)
+                            else -> pushLocalZ = penPosZ + radius + 0.002f
+                        }
+                    }
+                    x += pushLocalX * box.cosYaw + pushLocalZ * box.sinYaw
+                    z += -pushLocalX * box.sinYaw + pushLocalZ * box.cosYaw
                 }
-                hitWall = true
             }
+            if (!moved) return Vec3(x.coerceIn(minBound, maxBound), pos.y, z.coerceIn(minBound, maxBound))
         }
+        return Vec3(x.coerceIn(minBound, maxBound), pos.y, z.coerceIn(minBound, maxBound))
+    }
 
-        // Gather only local colliders via spatial sector grid when available
+    /**
+     * Pushes an on-foot character position cleanly outside any overlapping static building AABBs
+     * and dynamic vehicle OBBs while enforcing world perimeter bounds.
+     */
+    fun resolveStaticAndVehicleOverlapXZ(
+        pos: Vec3,
+        radius: Float,
+        height: Float = 1.78f,
+        dynamicBoxes: List<OrientedBoxCollider> = emptyList()
+    ): Vec3 {
+        var x = pos.x
+        var z = pos.z
+        val footY = pos.y
+        val headY = pos.y + height
+        val minBound = -worldHalfExtent + radius
+        val maxBound = worldHalfExtent - radius
+
         val activeSolids: List<AABB> = if (spatialGrid != null) {
-            spatialGrid.querySolidNearby(x, z, radius + 3.0f, nearbySolids)
+            spatialGrid.querySolidNearby(x, z, radius + 2.5f, nearbySolids)
             nearbySolids
         } else {
             solidColliders
         }
 
-        // Resolve horizontal cylinder-vs-AABB collisions (2 passes for crisp corner sliding)
-        val footY = currentPos.y
-        val headY = currentPos.y + height
         repeat(2) {
             for (i in activeSolids.indices) {
                 val box = activeSolids[i]
                 if (box.maxY <= footY + MAX_STEP_UP || box.minY >= headY) continue
-
                 val closestX = x.coerceIn(box.minX, box.maxX)
                 val closestZ = z.coerceIn(box.minZ, box.maxZ)
                 val dx = x - closestX
                 val dz = z - closestZ
                 val distSq = dx * dx + dz * dz
-
                 if (distSq < radius * radius) {
-                    hitWall = true
                     if (distSq > 1e-8f) {
                         val dist = sqrt(distSq)
-                        val push = radius - dist + 0.001f
+                        val push = radius - dist + 0.002f
                         x += (dx / dist) * push
                         z += (dz / dist) * push
                     } else {
@@ -138,21 +172,224 @@ class PhysicsSystem(
                         val penFar = box.maxZ - z
                         val minPen = min(min(penLeft, penRight), min(penNear, penFar))
                         when (minPen) {
-                            penLeft -> x = box.minX - radius - 0.001f
-                            penRight -> x = box.maxX + radius + 0.001f
-                            penNear -> z = box.minZ - radius - 0.001f
-                            else -> z = box.maxZ + radius + 0.001f
+                            penLeft -> x = box.minX - radius - 0.002f
+                            penRight -> x = box.maxX + radius + 0.002f
+                            penNear -> z = box.minZ - radius - 0.002f
+                            else -> z = box.maxZ + radius + 0.002f
                         }
                     }
                 }
             }
         }
 
-        // Re-enforce perimeter after push-out
-        x = x.coerceIn(minBound, maxBound)
-        z = z.coerceIn(minBound, maxBound)
+        val afterVehicles = resolveDynamicBoxOverlapXZ(
+            pos = Vec3(x.coerceIn(minBound, maxBound), pos.y, z.coerceIn(minBound, maxBound)),
+            radius = radius,
+            dynamicBoxes = dynamicBoxes,
+            characterHeight = height
+        )
+        return Vec3(
+            afterVehicles.x.coerceIn(minBound, maxBound),
+            pos.y,
+            afterVehicles.z.coerceIn(minBound, maxBound)
+        )
+    }
 
-        // Vertical integration & ground / hill / bridge resolution
+    fun moveCharacter(
+        currentPos: Vec3,
+        horizontalVelocity: Vec3,
+        currentVelocityY: Float,
+        radius: Float,
+        height: Float,
+        dt: Float,
+        dynamicBoxes: List<OrientedBoxCollider> = emptyList(),
+        dynamicCapsules: List<DynamicCapsuleCollider> = emptyList()
+    ): PhysicsMoveResult {
+        val startNs = System.nanoTime()
+        val safeDt = dt.coerceIn(0f, 0.05f)
+        val totalDx = horizontalVelocity.x * safeDt
+        val totalDz = horizontalVelocity.z * safeDt
+        val totalDist = sqrt(totalDx * totalDx + totalDz * totalDz)
+
+        // Sub-step horizontal motion when dynamic vehicle OBBs are present so high-speed sprinting
+        // or jumping at low FPS (dt = 0.05s) cannot tunnel across narrow two-wheelers or fenders.
+        val maxSubStep = min(
+            VehicleCollisionSpecs.MAX_HORIZONTAL_SUBSTEP,
+            (radius * 0.45f).coerceAtLeast(0.08f)
+        )
+        val subSteps = if ((dynamicBoxes.isEmpty() && dynamicCapsules.isEmpty()) || totalDist <= maxSubStep) {
+            1
+        } else {
+            ceil(totalDist / maxSubStep).toInt().coerceIn(1, 8)
+        }
+        val stepDx = totalDx / subSteps
+        val stepDz = totalDz / subSteps
+
+        var x = currentPos.x
+        var z = currentPos.z
+        var hitWall = false
+
+        val minBound = -worldHalfExtent + radius
+        val maxBound = worldHalfExtent - radius
+
+        // Gather local static colliders once across the full sweep midpoint
+        val midX = currentPos.x + totalDx * 0.5f
+        val midZ = currentPos.z + totalDz * 0.5f
+        val activeSolids: List<AABB> = if (spatialGrid != null) {
+            spatialGrid.querySolidNearby(midX, midZ, radius + 3.0f + totalDist * 0.5f, nearbySolids)
+            nearbySolids
+        } else {
+            solidColliders
+        }
+
+        val footY = currentPos.y
+        val headY = currentPos.y + height
+
+        for (step in 0 until subSteps) {
+            val prevStepX = x
+            val prevStepZ = z
+            x += stepDx
+            z += stepDz
+
+            // Clamp strictly inside world perimeter boundaries
+            if (x < minBound) { x = minBound; hitWall = true }
+            if (x > maxBound) { x = maxBound; hitWall = true }
+            if (z < minBound) { z = minBound; hitWall = true }
+            if (z > maxBound) { z = maxBound; hitWall = true }
+
+            // Prevent walking into deep unwalkable ocean/marina water (unless elevated on pier/bridge!)
+            if (terrain != null) {
+                val probeFloor = getGroundHeightAt(x, z, footY)
+                if (terrain.isDeepWaterBlocked(x, z, probeFloor)) {
+                    // Allow sliding along shoreline axis that remains walkable
+                    val tryXFloor = getGroundHeightAt(x, prevStepZ, footY)
+                    val tryZFloor = getGroundHeightAt(prevStepX, z, footY)
+                    val canMoveX = !terrain.isDeepWaterBlocked(x, prevStepZ, tryXFloor)
+                    val canMoveZ = !terrain.isDeepWaterBlocked(prevStepX, z, tryZFloor)
+                    if (canMoveX && !canMoveZ) {
+                        z = prevStepZ
+                    } else if (canMoveZ && !canMoveX) {
+                        x = prevStepX
+                    } else {
+                        x = prevStepX
+                        z = prevStepZ
+                    }
+                    hitWall = true
+                }
+            }
+
+            // Resolve horizontal cylinder-vs-AABB & cylinder-vs-Vehicle OBB collisions (2 passes for crisp sliding)
+            repeat(2) {
+                for (i in activeSolids.indices) {
+                    val box = activeSolids[i]
+                    if (box.maxY <= footY + MAX_STEP_UP || box.minY >= headY) continue
+
+                    val closestX = x.coerceIn(box.minX, box.maxX)
+                    val closestZ = z.coerceIn(box.minZ, box.maxZ)
+                    val dx = x - closestX
+                    val dz = z - closestZ
+                    val distSq = dx * dx + dz * dz
+
+                    if (distSq < radius * radius) {
+                        hitWall = true
+                        if (distSq > 1e-8f) {
+                            val dist = sqrt(distSq)
+                            val push = radius - dist + 0.001f
+                            x += (dx / dist) * push
+                            z += (dz / dist) * push
+                        } else {
+                            val penLeft = x - box.minX
+                            val penRight = box.maxX - x
+                            val penNear = z - box.minZ
+                            val penFar = box.maxZ - z
+                            val minPen = min(min(penLeft, penRight), min(penNear, penFar))
+                            when (minPen) {
+                                penLeft -> x = box.minX - radius - 0.001f
+                                penRight -> x = box.maxX + radius + 0.001f
+                                penNear -> z = box.minZ - radius - 0.001f
+                                else -> z = box.maxZ + radius + 0.001f
+                            }
+                        }
+                    }
+                }
+
+                for (i in dynamicBoxes.indices) {
+                    val box = dynamicBoxes[i]
+                    if (box.minY >= headY) continue
+                    // Allow stepping/landing onto walkable roofs only once feet clear the roofline;
+                    // never apply pedestrian curb step-up to vehicle bumpers or doors.
+                    if (box.allowRoofStand && footY >= box.maxY - VehicleCollisionSpecs.ROOF_LANDING_TOLERANCE) continue
+                    if (!box.allowRoofStand && footY >= box.maxY) continue
+
+                    // Fast broadphase rejection before local-space projection
+                    val maxReach = box.halfLength + box.halfWidth + radius + 0.25f
+                    val rawDx = x - box.centerX
+                    val rawDz = z - box.centerZ
+                    if (rawDx * rawDx + rawDz * rawDz > maxReach * maxReach) continue
+
+                    val lx = rawDx * box.cosYaw - rawDz * box.sinYaw
+                    val lz = rawDx * box.sinYaw + rawDz * box.cosYaw
+                    val clampedX = lx.coerceIn(-box.halfWidth, box.halfWidth)
+                    val clampedZ = lz.coerceIn(-box.halfLength, box.halfLength)
+                    val rlx = lx - clampedX
+                    val rlz = lz - clampedZ
+                    val distSq = rlx * rlx + rlz * rlz
+
+                    if (distSq < radius * radius) {
+                        hitWall = true
+                        var pushLocalX = 0f
+                        var pushLocalZ = 0f
+                        if (distSq > 1e-8f) {
+                            val dist = sqrt(distSq)
+                            val push = radius - dist + 0.001f
+                            pushLocalX = (rlx / dist) * push
+                            pushLocalZ = (rlz / dist) * push
+                        } else {
+                            val penNegX = lx + box.halfWidth
+                            val penPosX = box.halfWidth - lx
+                            val penNegZ = lz + box.halfLength
+                            val penPosZ = box.halfLength - lz
+                            val minPen = min(min(penNegX, penPosX), min(penNegZ, penPosZ))
+                            when (minPen) {
+                                penNegX -> pushLocalX = -(penNegX + radius + 0.001f)
+                                penPosX -> pushLocalX = penPosX + radius + 0.001f
+                                penNegZ -> pushLocalZ = -(penNegZ + radius + 0.001f)
+                                else -> pushLocalZ = penPosZ + radius + 0.001f
+                            }
+                        }
+                        x += pushLocalX * box.cosYaw + pushLocalZ * box.sinYaw
+                        z += -pushLocalX * box.sinYaw + pushLocalZ * box.cosYaw
+                    }
+                }
+
+                // Resolve horizontal player capsule vs. dynamic pedestrian/NPC capsules
+                for (i in dynamicCapsules.indices) {
+                    val cap = dynamicCapsules[i]
+                    if (footY >= cap.y + cap.height - 0.10f || headY <= cap.y + 0.10f) continue
+                    val minDist = radius + cap.radius
+                    val dx = x - cap.x
+                    val dz = z - cap.z
+                    val distSq = dx * dx + dz * dz
+                    if (distSq < minDist * minDist) {
+                        hitWall = true
+                        if (distSq > 1e-8f) {
+                            val dist = sqrt(distSq)
+                            val push = minDist - dist + 0.002f
+                            x += (dx / dist) * push
+                            z += (dz / dist) * push
+                        } else {
+                            x += minDist + 0.002f
+                        }
+                    }
+                }
+            }
+
+            // Re-enforce perimeter after push-out
+            x = x.coerceIn(minBound, maxBound)
+            z = z.coerceIn(minBound, maxBound)
+        }
+
+        // Vertical integration & ground / hill / bridge / vehicle roof resolution
         var velY = currentVelocityY + GRAVITY * safeDt
         var y = currentPos.y + velY * safeDt
 
@@ -165,6 +402,16 @@ class PhysicsSystem(
                 if (currentPos.y >= box.maxY - MAX_STEP_UP && box.maxY > floorY) {
                     floorY = box.maxY
                 }
+            }
+        }
+        for (i in dynamicBoxes.indices) {
+            val box = dynamicBoxes[i]
+            if (!box.allowRoofStand) continue
+            if (currentPos.y >= box.maxY - VehicleCollisionSpecs.ROOF_LANDING_TOLERANCE &&
+                box.maxY > floorY &&
+                box.intersectsCircleXZ(x, z, radius)
+            ) {
+                floorY = box.maxY
             }
         }
 

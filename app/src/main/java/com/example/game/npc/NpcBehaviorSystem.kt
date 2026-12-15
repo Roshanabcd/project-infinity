@@ -405,15 +405,25 @@ class NpcBehaviorSystem(
             }
 
             NpcBehaviorState.RECOVER_STUCK -> {
-                // Pick a short lateral unstick direction and re-request a fresh nav destination
-                val turnRad = Math.toRadians((npc.yawDeg + if (npc.stuckRecoveryAttempts % 2 == 0) 115f else -115f).toDouble())
-                val dx = sin(turnRad).toFloat()
-                val dz = cos(turnRad).toFloat()
-                npc.animState = AnimationState.WALK
-                controller.stepMovement(npc, dt, dx, dz, 1.25f, perception, vehicles, allowMove = true)
-                if (npc.stateTimerSec >= npc.stateDurationSec) {
-                    npc.stuckAccumulatorSec = 0f
+                // Phase 3.3.4-R4: If persistently boxed in after max attempts, relocate cleanly to nearest sidewalk node
+                if (npc.stuckRecoveryAttempts >= controller.collisionSolver.spec.maxStuckRecoveryAttemptsBeforeRelocate) {
+                    controller.relocateStuckNpcSafely(npc, vehicles)
                     requestNewDestination(npc)
+                } else {
+                    if (!npc.hasEscapeHeading) {
+                        npc.recoveryEscapeYawDeg = controller.chooseUnobstructedEscapeYawDeg(npc, vehicles)
+                        npc.hasEscapeHeading = true
+                    }
+                    val turnRad = Math.toRadians(npc.recoveryEscapeYawDeg.toDouble())
+                    val dx = sin(turnRad).toFloat()
+                    val dz = cos(turnRad).toFloat()
+                    npc.animState = AnimationState.WALK
+                    controller.stepMovement(npc, dt, dx, dz, 1.35f, perception, vehicles, allowMove = true)
+                    if (npc.stateTimerSec >= npc.stateDurationSec) {
+                        npc.stuckAccumulatorSec = 0f
+                        npc.hasEscapeHeading = false
+                        requestNewDestination(npc)
+                    }
                 }
             }
 
@@ -542,9 +552,10 @@ class NpcBehaviorSystem(
         val isStuck = controller.stepMovement(npc, dt, dirX, dirZ, speed, perception, vehicles, allowMove = true)
         if (isStuck) {
             npc.stuckRecoveryAttempts++
+            npc.hasEscapeHeading = false
             npc.crossingCommitted = false
             npc.path.clear()
-            npc.transitionState(NpcBehaviorState.RECOVER_STUCK, npc.nextRandRange(0.9f, 1.5f))
+            npc.transitionState(NpcBehaviorState.RECOVER_STUCK, npc.nextRandRange(0.9f, 1.4f))
         }
     }
 

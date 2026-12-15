@@ -1,5 +1,6 @@
 package com.example.game.world
 
+import com.example.game.audio.FootstepSurface
 import com.example.game.math.AABB
 import com.example.game.math.Vec3
 import kotlin.math.abs
@@ -20,6 +21,8 @@ class WorldBuildContext(
     val renderObjects = mutableListOf<WorldRenderObject>()
     val solidColliders = mutableListOf<AABB>()
     val walkableSurfaces = mutableListOf<AABB>()
+    val walkableSurfaceMaterials = HashMap<String, FootstepSurface>()
+    val indoorFloorZones = mutableListOf<AABB>()
     val minimapRects = mutableListOf<MinimapRect>()
     val landmarks = mutableListOf<WorldLandmark>()
 
@@ -67,7 +70,26 @@ class WorldBuildContext(
             )
         )
         if (solid) solidColliders.add(AABB(minX, minY, minZ, maxX, maxY, maxZ, id))
-        if (walkable) walkableSurfaces.add(AABB(minX, minY, minZ, maxX, maxY, maxZ, id))
+        if (walkable) {
+            walkableSurfaces.add(AABB(minX, minY, minZ, maxX, maxY, maxZ, id))
+            walkableSurfaceMaterials[id] = mapTextureToFootstepSurface(texture)
+        }
+        // Covered architectural awnings, entrance canopies, and shelter roofs define sheltered indoor/vestibule floor acoustics
+        if (!solid && minY in 2.1f..4.8f && (
+                id.endsWith("_awning") || id.endsWith("_canopy") || id.endsWith("_roof")
+            )
+        ) {
+            indoorFloorZones.add(AABB(minX, 0f, minZ, maxX, minY, maxZ, "${id}_floor"))
+        }
+    }
+
+    private fun mapTextureToFootstepSurface(texture: TextureType): FootstepSurface = when (texture) {
+        TextureType.WOOD_BENCH -> FootstepSurface.INDOOR_FLOOR
+        TextureType.GRASS -> FootstepSurface.GRASS
+        TextureType.SAND -> FootstepSurface.SAND
+        TextureType.PARKING_LOT, TextureType.ASPHALT, TextureType.ROAD_MARKING -> FootstepSurface.ASPHALT
+        TextureType.SIDEWALK, TextureType.CONCRETE_CIVIC, TextureType.ROCK -> FootstepSurface.CONCRETE
+        else -> FootstepSurface.CONCRETE
     }
 
     fun addMesh(

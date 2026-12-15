@@ -11,7 +11,8 @@ data class SavedVehicleEntry(
     val health: Float,
     val paintColorName: String,
     val wheelFinishName: String,
-    val headlightsOn: Boolean
+    val headlightsOn: Boolean,
+    val engineStateName: String? = null
 )
 
 data class VehicleSaveSection(
@@ -22,8 +23,9 @@ data class VehicleSaveSection(
 
 /**
  * Pure-Kotlin compact pipe/semicolon record encoder & decoder for vehicle persistence inside SaveManager v3.
- * Zero dependency on `org.json` so it runs identically on Android runtime and plain JVM tests,
- * and embeds cleanly inside SaveManager's flat JSON string value with zero escaping conflicts.
+ * Backward-compatible with 9-field legacy v3 records and extends cleanly with an optional 10th field
+ * (`engineStateName`) to preserve exact vehicle health, damage tier, engine status, and disabled occupancy
+ * across game restarts.
  */
 object VehicleSaveManager {
     private const val HEADER_PREFIX = "V3|"
@@ -44,6 +46,11 @@ object VehicleSaveManager {
             if (!v.hasBeenModifiedByPlayer && v.id != activeVehicleId) continue
             if (!first) sb.append(';')
             first = false
+            val canonicalEngineState = when {
+                !v.category.hasEngine -> VehicleEngineState.HUMAN_POWERED
+                v.isEngineDisabled -> VehicleEngineState.DISABLED
+                else -> v.engineState
+            }
             sb.append(v.id).append(',')
                 .append(formatNum(v.position.x)).append(',')
                 .append(formatNum(v.position.y)).append(',')
@@ -52,7 +59,8 @@ object VehicleSaveManager {
                 .append(formatNum(v.health)).append(',')
                 .append(v.appearance.paintColor.name).append(',')
                 .append(v.appearance.wheelFinish.name).append(',')
-                .append(if (v.appearance.headlightsEnabled) "1" else "0")
+                .append(if (v.appearance.headlightsEnabled) "1" else "0").append(',')
+                .append(canonicalEngineState.name)
         }
         return sb.toString()
     }
@@ -83,6 +91,7 @@ object VehicleSaveManager {
                     val z = f[3].toFloatOrNull() ?: continue
                     val yaw = f[4].toFloatOrNull() ?: 0f
                     val hp = (f[5].toFloatOrNull() ?: 100f).coerceIn(0f, 100f)
+                    val engineStateName = if (f.size >= 10) f[9].ifBlank { null } else null
                     entries.add(
                         SavedVehicleEntry(
                             id = id,
@@ -93,7 +102,8 @@ object VehicleSaveManager {
                             health = hp,
                             paintColorName = f[6],
                             wheelFinishName = f[7],
-                            headlightsOn = f[8] == "1"
+                            headlightsOn = f[8] == "1",
+                            engineStateName = engineStateName
                         )
                     )
                 }
@@ -121,13 +131,29 @@ object VehicleSaveManager {
             v.velocity = Vec3.ZERO
             v.forwardSpeedMps = 0f
             v.lateralSpeedMps = 0f
+            v.smoothedThrottle = 0f
+            v.smoothedBrake = 0f
+            v.throttleInput = 0f
+            v.brakeInput = 0f
             v.health = entry.health
-            v.damageTier = damageSystem.resolveTier(v.health, v.category.hasEngine)
             v.appearance = VehicleAppearance(
                 paintColor = VehiclePaintColor.fromName(entry.paintColorName),
                 wheelFinish = VehicleWheelFinish.fromName(entry.wheelFinishName),
                 headlightsEnabled = entry.headlightsOn
             )
+            val parsedEngine = VehicleEngineState.fromName(entry.engineStateName)
+            v.engineState = when {
+                !v.category.hasEngine -> VehicleEngineState.HUMAN_POWERED
+                parsedEngine != null -> parsedEngine
+                else -> VehicleEngineState.OFF
+            }
+            damageSystem.synchronizeVehicleState(v)
+            if (v.isEngineDisabled) {
+                v.hazardsOn = true
+                v.engineRpm = 0f
+            } else if (v.engineState != VehicleEngineState.RUNNING) {
+                v.engineRpm = 0f
+            }
             v.hasBeenModifiedByPlayer = true
         }
         return if (section.playerInVehicle && section.activeVehicleId != null) {

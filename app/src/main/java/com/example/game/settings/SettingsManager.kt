@@ -1,5 +1,6 @@
 package com.example.game.settings
 
+import com.example.game.engine.DevicePerformanceTier
 import com.example.game.vehicle.DrivingControlPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -305,6 +306,13 @@ data class GameSettings(
             return copy(graphicsQuality = GraphicsQuality.CUSTOM)
         }
         val cfg = GraphicsConfig.forPreset(preset)
+        val crowdTier = when (preset) {
+            GraphicsQuality.LOW -> QualityTier.LOW
+            GraphicsQuality.MEDIUM -> QualityTier.MEDIUM
+            GraphicsQuality.HIGH -> QualityTier.HIGH
+            GraphicsQuality.ULTRA -> QualityTier.ULTRA
+            GraphicsQuality.CUSTOM -> QualityTier.MEDIUM
+        }
         return copy(
             graphicsQuality = preset,
             textureQuality = cfg.textureQuality,
@@ -320,9 +328,26 @@ data class GameSettings(
             bloomEnabled = cfg.bloomEnabled,
             motionBlurEnabled = cfg.motionBlurEnabled,
             ambientOcclusionEnabled = cfg.ambientOcclusionEnabled,
+            npcPopulationDensity = crowdTier,
             npcDetailLevel = cfg.characterDetail,
             crowdAnimationQuality = cfg.characterDetail,
-            npcShadowQuality = cfg.shadowQuality
+            npcShadowQuality = cfg.shadowQuality,
+            trafficDensity = crowdTier
+        )
+    }
+
+    /**
+     * Phase 3.3.4-R7: Applies hardware-matched defaults for low-end, mid-range, or high-end
+     * devices (portable spec `performance_stability_specs.json`).
+     */
+    fun withDeviceTierRecommendation(tier: DevicePerformanceTier): GameSettings {
+        return withGraphicsPreset(tier.recommendedPreset).copy(
+            frameRateLimit = tier.recommendedFpsLimit,
+            npcPopulationDensity = tier.recommendedNpcDensity,
+            trafficDensity = tier.recommendedTrafficDensity,
+            adaptiveResolution = true,
+            adaptivePopulationManagement = true,
+            adaptiveTrafficDensity = true
         )
     }
 
@@ -551,6 +576,7 @@ private fun findUnquotedColon(entry: String): Int {
 class SettingsManager(private val storageDir: File) {
     private val settingsFile = File(storageDir, "settings.json")
     private val tempFile = File(storageDir, "settings.json.tmp")
+    val hadSavedSettingsAtLaunch: Boolean = settingsFile.exists()
 
     private val _settings = MutableStateFlow(loadInternal())
     val settings: StateFlow<GameSettings> = _settings.asStateFlow()
@@ -558,14 +584,30 @@ class SettingsManager(private val storageDir: File) {
     val current: GameSettings get() = _settings.value
 
     fun update(transform: (GameSettings) -> GameSettings): GameSettings {
-        val updated = transform(_settings.value)
+        val prev = _settings.value
+        val updated = transform(prev)
+        if (updated == prev) return prev
         _settings.value = updated
         persistInternal(updated)
         return updated
     }
 
-    fun resetDefaults(): GameSettings {
-        val defaults = GameSettings()
+    /**
+     * Applies hardware-recommended graphics & FPS cap only on a brand-new install with no
+     * existing `settings.json`, never overwriting saved user preferences.
+     */
+    fun applyDeviceRecommendationIfFresh(tier: DevicePerformanceTier): Boolean {
+        if (hadSavedSettingsAtLaunch || settingsFile.exists()) return false
+        update { it.withDeviceTierRecommendation(tier) }
+        return true
+    }
+
+    fun resetDefaults(recommendedTier: DevicePerformanceTier? = null): GameSettings {
+        val defaults = if (recommendedTier != null) {
+            GameSettings().withDeviceTierRecommendation(recommendedTier)
+        } else {
+            GameSettings()
+        }
         _settings.value = defaults
         persistInternal(defaults)
         return defaults

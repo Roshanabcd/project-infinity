@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "project": "Project Infinity: Open World",
+  "specId": "player_vehicle_collision_v1",
+  "revision": "PHASE-3.3.4-R1",
+  "units": "meters",
+  "coordinateSystem": {
+    "upAxis": "+Y",
+    "vehicleLocalForwardAxis": "+Z",
+    "vehicleLocalDriverSideAxis": "+X",
+    "yawDegreesConvention": "Yaw 0 faces +Z; forward = (sin(yaw), 0, cos(yaw)); driverLeft = (cos(yaw), 0, -sin(yaw)). In Godot (-Z forward), negate local Z or rotate child mesh 180 deg around Y so local +Z aligns."
+  },
+  "playerCapsule": {
+    "radius": 0.38,
+    "standingHeight": 1.78,
+    "crouchingHeight": 1.18,
+    "maxHorizontalSubStep": 0.17,
+    "roofLandingTolerance": 0.18,
+    "vehicleInteractRange": 4.60
+  },
+  "rules": {
+    "blockOnFootModes": ["walk", "sprint", "crouch", "jump"],
+    "excludeOccupiedVehicle": true,
+    "disableCollisionDuringEntryExitTransition": true,
+    "allowRoofStanding": true,
+    "preventSideStepUp": true,
+    "validateExitClearanceAgainstAllVehicles": true
+  },
+  "vehicles": [
+    {
+      "id": "sports_car",
+      "displayName": "Sports Car",
+      "asset": "models/vehicles/vehicle_sports_car.glb",
+      "shape": "oriented_box",
+      "halfWidth": 0.99,
+      "halfLength": 2.31,
+      "height": 1.26,
+      "centerZ": 0.023,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.83,
+      "exitEndClearance": 3.25
+    },
+    {
+      "id": "luxury_sedan",
+      "displayName": "Luxury Sedan",
+      "asset": "models/vehicles/vehicle_luxury_sedan.glb",
+      "shape": "oriented_box",
+      "halfWidth": 0.97,
+      "halfLength": 2.46,
+      "height": 1.46,
+      "centerZ": 0.032,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.81,
+      "exitEndClearance": 3.40
+    },
+    {
+      "id": "compact_hatchback",
+      "displayName": "Compact Hatchback",
+      "asset": "models/vehicles/vehicle_compact_hatchback.glb",
+      "shape": "oriented_box",
+      "halfWidth": 0.89,
+      "halfLength": 1.95,
+      "height": 1.48,
+      "centerZ": 0.023,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.73,
+      "exitEndClearance": 2.90
+    },
+    {
+      "id": "suv",
+      "displayName": "SUV",
+      "asset": "models/vehicles/vehicle_suv.glb",
+      "shape": "oriented_box",
+      "halfWidth": 1.04,
+      "halfLength": 2.43,
+      "height": 1.91,
+      "centerZ": 0.022,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.88,
+      "exitEndClearance": 3.38
+    },
+    {
+      "id": "pickup_truck",
+      "displayName": "Pickup Truck",
+      "asset": "models/vehicles/vehicle_pickup_truck.glb",
+      "shape": "oriented_box",
+      "halfWidth": 1.06,
+      "halfLength": 2.67,
+      "height": 1.88,
+      "centerZ": 0.022,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.90,
+      "exitEndClearance": 3.62
+    },
+    {
+      "id": "delivery_van",
+      "displayName": "Delivery Van",
+      "asset": "models/vehicles/vehicle_delivery_van.glb",
+      "shape": "oriented_box",
+      "halfWidth": 1.04,
+      "halfLength": 2.64,
+      "height": 2.26,
+      "centerZ": -0.028,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.88,
+      "exitEndClearance": 3.60
+    },
+    {
+      "id": "motorcycle",
+      "displayName": "Motorcycle",
+      "asset": "models/vehicles/vehicle_motorcycle.glb",
+      "shape": "oriented_box",
+      "halfWidth": 0.42,
+      "halfLength": 1.08,
+      "height": 1.20,
+      "centerZ": 0.0,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.27,
+      "exitEndClearance": 2.13
+    },
+    {
+      "id": "bicycle",
+      "displayName": "Bicycle",
+      "asset": "models/vehicles/vehicle_bicycle.glb",
+      "shape": "oriented_box",
+      "halfWidth": 0.34,
+      "halfLength": 0.94,
+      "height": 1.06,
+      "centerZ": 0.0,
+      "minY": 0.0,
+      "roofWalkable": true,
+      "exitSideClearance": 1.19,
+      "exitEndClearance": 1.98
+    }
+  ]
+}

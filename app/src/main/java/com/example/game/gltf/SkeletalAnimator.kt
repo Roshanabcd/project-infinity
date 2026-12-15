@@ -1,5 +1,7 @@
 package com.example.game.gltf
 
+import com.example.game.audio.CharacterFootstepAudioSpec
+import com.example.game.audio.FootSide
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
@@ -92,8 +94,12 @@ class SkeletalAnimator(val asset: GltfAsset) {
     private var currentLoop: Boolean = true
     private var previousLoop: Boolean = true
 
-    // Footstep phase tracking for synchronized audio
-    private var lastFootstepHalfCycle: Int = -1
+    // Footstep heel-strike phase tracking synchronized to glTF locomotion clips (0.25 = Left, 0.75 = Right)
+    private var prevNormalizedPhase: Float = -1f
+    var lastFootstepSide: FootSide = FootSide.LEFT
+        private set
+    var currentNormalizedPhase: Float = 0f
+        private set
 
     init {
         for (node in asset.nodes) {
@@ -223,6 +229,8 @@ class SkeletalAnimator(val asset: GltfAsset) {
         val clip = asset.animations[currentClipName] ?: return
         if (clip.duration > 1e-4f) {
             currentTime = advanceClipTime(phaseFraction * clip.duration, clip.duration, currentLoop)
+            currentNormalizedPhase = (currentTime / clip.duration).coerceIn(0f, 1f)
+            prevNormalizedPhase = currentNormalizedPhase
         }
     }
 
@@ -312,7 +320,8 @@ class SkeletalAnimator(val asset: GltfAsset) {
         currentLoop = loop
         blendDuration = blendTimeSec.coerceAtLeast(0.01f)
         blendElapsed = 0f
-        lastFootstepHalfCycle = -1
+        currentNormalizedPhase = 0f
+        prevNormalizedPhase = 0f
     }
 
     fun update(
@@ -327,14 +336,38 @@ class SkeletalAnimator(val asset: GltfAsset) {
 
         if (activeClip != null) {
             val step = safeDt * playbackSpeed.coerceIn(0.25f, 2.2f)
+            val prevPhase = if (prevNormalizedPhase >= 0f) {
+                prevNormalizedPhase
+            } else if (activeClip.duration > 1e-4f) {
+                (currentTime / activeClip.duration).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
             currentTime = advanceClipTime(currentTime + step, activeClip.duration, currentLoop)
 
-            if (isLocomotionStride && activeClip.duration > 0.1f) {
-                val halfCycle = ((currentTime / activeClip.duration) * 2f).toInt()
-                if (halfCycle != lastFootstepHalfCycle) {
-                    lastFootstepHalfCycle = halfCycle
-                    footstepTriggered = true
+            if (activeClip.duration > 0.1f) {
+                val currPhase = (currentTime / activeClip.duration).coerceIn(0f, 1f)
+                currentNormalizedPhase = currPhase
+                if (isLocomotionStride && step > 0f) {
+                    val crossedLeft = crossedPhaseMarker(
+                        prevPhase,
+                        currPhase,
+                        CharacterFootstepAudioSpec.LEFT_HEEL_STRIKE_PHASE
+                    )
+                    val crossedRight = crossedPhaseMarker(
+                        prevPhase,
+                        currPhase,
+                        CharacterFootstepAudioSpec.RIGHT_HEEL_STRIKE_PHASE
+                    )
+                    if (crossedLeft) {
+                        lastFootstepSide = FootSide.LEFT
+                        footstepTriggered = true
+                    } else if (crossedRight) {
+                        lastFootstepSide = FootSide.RIGHT
+                        footstepTriggered = true
+                    }
                 }
+                prevNormalizedPhase = currPhase
             }
         }
 
@@ -695,6 +728,15 @@ class SkeletalAnimator(val asset: GltfAsset) {
             out[outOff + 1] = ry * inv
             out[outOff + 2] = rz * inv
             out[outOff + 3] = rw * inv
+        }
+
+        fun crossedPhaseMarker(prevPhase: Float, currPhase: Float, marker: Float): Boolean {
+            return if (currPhase >= prevPhase) {
+                prevPhase < marker && currPhase >= marker
+            } else {
+                // Clip wrapped past 1.0 back toward 0.0
+                prevPhase < marker || currPhase >= marker
+            }
         }
 
         private fun smoothstep(x: Float): Float {

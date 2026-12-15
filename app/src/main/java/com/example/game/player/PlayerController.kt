@@ -3,6 +3,8 @@ package com.example.game.player
 import com.example.game.input.InputSnapshot
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.physics.DynamicCapsuleCollider
+import com.example.game.physics.OrientedBoxCollider
 import com.example.game.physics.PhysicsSystem
 import com.example.game.world.WorldManager
 import kotlin.math.abs
@@ -25,7 +27,8 @@ data class CharacterLoadout(
 data class PlayerStepEvents(
     val jumped: Boolean = false,
     val landed: Boolean = false,
-    val landedHard: Boolean = false
+    val landedHard: Boolean = false,
+    val landedImpactSpeed: Float = 0f
 )
 
 data class PlayerSnapshot(
@@ -205,12 +208,24 @@ class PlayerController(
         landingRecoveryTimer = 0f
     }
 
+    /**
+     * Applies a horizontal collision separation adjustment (e.g., mutual player-vs-NPC separation)
+     * without altering vertical velocity, stamina, or animation state.
+     */
+    fun applyExternalPositionCorrection(correctedPos: Vec3) {
+        if (correctedPos.x.isFinite() && correctedPos.y.isFinite() && correctedPos.z.isFinite()) {
+            position = correctedPos
+        }
+    }
+
     fun update(
         input: InputSnapshot,
         cameraYawDeg: Float,
         controlSensitivity: Float,
         physics: PhysicsSystem,
-        dt: Float
+        dt: Float,
+        vehicleColliders: List<OrientedBoxCollider> = emptyList(),
+        npcColliders: List<DynamicCapsuleCollider> = emptyList()
     ): PlayerStepEvents {
         val safeDt = dt.coerceIn(0f, 0.05f)
         playtimeSeconds += safeDt
@@ -329,7 +344,9 @@ class PlayerController(
             currentVelocityY = velocityY,
             radius = RADIUS,
             height = currentHeight,
-            dt = safeDt
+            dt = safeDt,
+            dynamicBoxes = vehicleColliders,
+            dynamicCapsules = npcColliders
         )
         position = moveResult.position
         velocityY = moveResult.velocityY
@@ -363,7 +380,12 @@ class PlayerController(
             health = (health + 2.5f * safeDt).coerceAtMost(MAX_HEALTH)
         }
 
-        return PlayerStepEvents(jumped = jumped, landed = landed, landedHard = landedHard)
+        return PlayerStepEvents(
+            jumped = jumped,
+            landed = landed,
+            landedHard = landedHard,
+            landedImpactSpeed = if (landed) moveResult.landedImpactSpeed else 0f
+        )
     }
 
     fun resolveAnimationState(): AnimationState {

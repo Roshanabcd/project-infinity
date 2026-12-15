@@ -2,6 +2,8 @@ package com.example.game.vehicle
 
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.physics.OrientedBoxCollider
+import com.example.game.physics.VehicleCollisionSpecs
 import com.example.game.world.WorldManager
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -23,7 +25,8 @@ data class VehicleTransitionOutcome(
  *   (driver side -> passenger side -> rear -> WorldManager nearest safe spot)
  */
 class VehicleController(
-    private val audioManager: VehicleAudioManager
+    private val audioManager: VehicleAudioManager,
+    private val damageSystem: VehicleDamageSystem = VehicleDamageSystem()
 ) {
     companion object {
         const val INTERACT_RANGE_METERS = 4.6f
@@ -71,6 +74,7 @@ class VehicleController(
         vehicle.driverNpcId = -1
         vehicle.hasBeenModifiedByPlayer = true
         vehicle.physicsActive = true
+        damageSystem.synchronizeVehicleState(vehicle)
         phaseTimer = 0f
 
         if (vehicle.category.isTwoWheeler) {
@@ -85,8 +89,12 @@ class VehicleController(
 
     /**
      * Immediately seats the player in a restored vehicle during Continue Game (no door animation delay).
+     * Synchronizes health, damage tier, engine state, and audio with zero contradictions.
      */
-    fun restoreSeatedImmediate(vehicle: VehicleInstance) {
+    fun restoreSeatedImmediate(
+        vehicle: VehicleInstance,
+        savedEngineState: VehicleEngineState? = null
+    ) {
         activeVehicle = vehicle
         vehicle.isOccupiedByPlayer = true
         vehicle.occupancyState = VehicleOccupancyState.PLAYER_CONTROLLED
@@ -94,12 +102,28 @@ class VehicleController(
         vehicle.physicsActive = true
         vehicle.handbrakeActive = true
         vehicle.doorOpenAmount = 0f
-        vehicle.engineRunning = vehicle.category.hasEngine && vehicle.damageTier != VehicleDamageTier.ENGINE_DISABLED
-        phase = VehicleEnterExitPhase.SEATED
-        phaseTimer = 0f
-        if (vehicle.engineRunning) {
+        if (savedEngineState != null && vehicle.category.hasEngine) {
+            vehicle.engineState = savedEngineState
+        }
+        damageSystem.synchronizeVehicleState(vehicle)
+
+        if (!vehicle.category.hasEngine) {
+            vehicle.engineState = VehicleEngineState.HUMAN_POWERED
+            audioManager.startEngineLoop(vehicle.category.soundProfile)
+        } else if (vehicle.isEngineDisabled) {
+            vehicle.engineState = VehicleEngineState.DISABLED
+            vehicle.engineRpm = 0f
+            audioManager.stopEngineLoop()
+        } else if (savedEngineState == VehicleEngineState.OFF) {
+            vehicle.engineState = VehicleEngineState.OFF
+            vehicle.engineRpm = 0f
+            audioManager.stopEngineLoop()
+        } else {
+            damageSystem.tryStartEngine(vehicle)
             audioManager.startEngineLoop(vehicle.category.soundProfile)
         }
+        phase = VehicleEnterExitPhase.SEATED
+        phaseTimer = 0f
     }
 
     fun requestExit(world: WorldManager): VehicleTransitionOutcome {
@@ -116,11 +140,20 @@ class VehicleController(
         v.forwardSpeedMps = 0f
         v.lateralSpeedMps = 0f
         v.velocity = Vec3.ZERO
+        v.smoothedThrottle = 0f
+        v.smoothedBrake = 0f
+        v.throttleInput = 0f
+        v.brakeInput = 0f
+        v.leanRateDegPerSec = 0f
         v.handbrakeActive = true
         if (v.category.hasEngine) {
-            v.engineRunning = false
+            val wasRunning = v.engineRunning
+            damageSystem.stopEngine(v)
+            v.engineRpm = 0f
             audioManager.stopEngineLoop()
-            audioManager.playShutdown()
+            if (wasRunning) {
+                audioManager.playShutdown()
+            }
         } else {
             audioManager.stopEngineLoop()
         }
@@ -133,18 +166,27 @@ class VehicleController(
         return VehicleTransitionOutcome()
     }
 
-    fun forceExitImmediate(world: WorldManager): VehicleTransitionOutcome {
+    fun forceExitImmediate(
+        world: WorldManager,
+        nearbyVehicles: List<VehicleInstance> = emptyList()
+    ): VehicleTransitionOutcome {
         val v = activeVehicle ?: return VehicleTransitionOutcome()
-        val exitPos = findSafeExitPosition(v, world)
+        val exitPos = findSafeExitPosition(v, world, nearbyVehicles)
         val exitYaw = MathUtil.normalizeAngleDeg(v.yawDeg + 90f)
         v.isOccupiedByPlayer = false
-        v.occupancyState = if (v.damageTier == VehicleDamageTier.ENGINE_DISABLED) {
+        v.smoothedThrottle = 0f
+        v.smoothedBrake = 0f
+        v.throttleInput = 0f
+        v.brakeInput = 0f
+        v.leanRateDegPerSec = 0f
+        v.handbrakeActive = true
+        damageSystem.stopEngine(v)
+        v.engineRpm = 0f
+        v.occupancyState = if (v.isEngineDisabled) {
             VehicleOccupancyState.DISABLED_DAMAGED
         } else {
             VehicleOccupancyState.PARKED
         }
-        v.handbrakeActive = true
-        v.engineRunning = false
         v.doorOpenAmount = 0f
         audioManager.stopEngineLoop()
         activeVehicle = null
@@ -157,7 +199,11 @@ class VehicleController(
         )
     }
 
-    fun updateTransition(dt: Float, world: WorldManager): VehicleTransitionOutcome {
+    fun updateTransition(
+        dt: Float,
+        world: WorldManager,
+        nearbyVehicles: List<VehicleInstance> = emptyList()
+    ): VehicleTransitionOutcome {
         val v = activeVehicle ?: return VehicleTransitionOutcome()
         val safeDt = dt.coerceIn(0f, 0.05f)
         phaseTimer += safeDt
@@ -183,16 +229,39 @@ class VehicleController(
                     if (!v.category.isTwoWheeler) {
                         audioManager.playDoor(opening = false)
                     }
-                    if (v.category.hasEngine && v.damageTier != VehicleDamageTier.ENGINE_DISABLED) {
-                        v.engineRunning = true
-                        audioManager.playStartup(v.category.soundProfile)
+                    damageSystem.synchronizeVehicleState(v)
+                    val entryBanner: String = if (!v.category.hasEngine) {
                         audioManager.startEngineLoop(v.category.soundProfile)
-                    } else if (!v.category.hasEngine) {
-                        audioManager.startEngineLoop(v.category.soundProfile)
+                        if (v.damageTier == VehicleDamageTier.SEVERE) {
+                            "${v.category.displayName} · Frame Damaged (${v.health.toInt()}%)"
+                        } else {
+                            "${v.category.displayName} · Ready to Ride"
+                        }
+                    } else if (v.isEngineDisabled) {
+                        v.engineState = VehicleEngineState.DISABLED
+                        v.engineRpm = 0f
+                        audioManager.stopEngineLoop()
+                        audioManager.playStarterFail()
+                        "${v.category.displayName} · Engine Disabled — Tap Recover or visit Garage"
+                    } else {
+                        val startOutcome = damageSystem.tryStartEngine(v)
+                        if (startOutcome == EngineIgnitionOutcome.STARTED) {
+                            audioManager.playStartup(v.category.soundProfile)
+                            audioManager.startEngineLoop(v.category.soundProfile)
+                            if (v.damageTier == VehicleDamageTier.SEVERE) {
+                                "${v.category.displayName} · Engine On (Severe Damage)"
+                            } else {
+                                "${v.category.displayName} · Engine On"
+                            }
+                        } else {
+                            audioManager.stopEngineLoop()
+                            audioManager.playStarterFail()
+                            "${v.category.displayName} · Engine Disabled — Tap Recover or visit Garage"
+                        }
                     }
                     return VehicleTransitionOutcome(
                         enteredVehicle = true,
-                        bannerMessage = "${v.category.displayName} · ${if (v.category.hasEngine) "Engine On" else "Ready to Ride"}"
+                        bannerMessage = entryBanner
                     )
                 }
             }
@@ -202,13 +271,14 @@ class VehicleController(
                     v.doorOpenAmount = (phaseTimer / exitDuration).coerceIn(0f, 1f)
                 }
                 if (phaseTimer >= exitDuration) {
-                    val exitPos = findSafeExitPosition(v, world)
+                    val exitPos = findSafeExitPosition(v, world, nearbyVehicles)
                     val exitYaw = MathUtil.normalizeAngleDeg(v.yawDeg + 90f)
                     if (!v.category.isTwoWheeler) {
                         audioManager.playDoor(opening = false)
                     }
                     v.isOccupiedByPlayer = false
-                    v.occupancyState = if (v.damageTier == VehicleDamageTier.ENGINE_DISABLED) {
+                    damageSystem.synchronizeVehicleState(v)
+                    v.occupancyState = if (v.isEngineDisabled) {
                         VehicleOccupancyState.DISABLED_DAMAGED
                     } else {
                         VehicleOccupancyState.PARKED
@@ -231,39 +301,80 @@ class VehicleController(
     }
 
     /**
-     * Checks driver side (+X), passenger side (-X), rear (-Z), and front (+Z) for an unobstructed
-     * walkable exit spot before falling back to WorldManager's nearest safe position.
+     * Checks driver side (+X), passenger side (-X), rear (-Z), front (+Z), and diagonal corners
+     * for an unobstructed walkable exit spot that is strictly clear of the exited vehicle's exact
+     * OBB AND every nearby parked or traffic vehicle before falling back to a pushed-out safe spot.
      */
-    fun findSafeExitPosition(vehicle: VehicleInstance, world: WorldManager): Vec3 {
+    fun findSafeExitPosition(
+        vehicle: VehicleInstance,
+        world: WorldManager,
+        nearbyVehicles: List<VehicleInstance> = emptyList()
+    ): Vec3 {
         val cat = vehicle.category
+        val profile = VehicleCollisionSpecs.forCategory(cat)
         val sinY = MathUtil.sinDeg(vehicle.yawDeg)
         val cosY = MathUtil.cosDeg(vehicle.yawDeg)
         val leftX = cosY
         val leftZ = -sinY
 
-        val sideDist = cat.halfWidth + 0.85f
-        val endDist = cat.halfLength + 1.05f
+        val sideDist = maxOf(cat.halfWidth + 0.85f, profile.exitSideClearance)
+        val endDist = maxOf(cat.halfLength + 1.05f, profile.exitEndClearance)
+        val centerX = vehicle.position.x + sinY * profile.centerZ
+        val centerZ = vehicle.position.z + cosY * profile.centerZ
+        val exitClearRadius = VehicleCollisionSpecs.PLAYER_RADIUS + 0.06f
+
+        val selfBox = VehicleCollisionSpecs.buildCollider(vehicle)
+        val otherBox = OrientedBoxCollider()
+
+        fun isClearOfAllVehicles(pos: Vec3): Boolean {
+            if (selfBox.intersectsCircleXZ(pos.x, pos.z, exitClearRadius)) return false
+            for (i in nearbyVehicles.indices) {
+                val other = nearbyVehicles[i]
+                if (other === vehicle || other.id == vehicle.id) continue
+                val dx = other.position.x - pos.x
+                val dz = other.position.z - pos.z
+                if (dx * dx + dz * dz > 64f) continue
+                VehicleCollisionSpecs.buildCollider(other, otherBox)
+                if (otherBox.intersectsCircleXZ(pos.x, pos.z, exitClearRadius)) return false
+            }
+            return true
+        }
 
         val candidates = listOf(
             // 1. Driver side (+X left)
-            Vec3(vehicle.position.x + leftX * sideDist, vehicle.position.y, vehicle.position.z + leftZ * sideDist),
+            Vec3(centerX + leftX * sideDist, vehicle.position.y, centerZ + leftZ * sideDist),
             // 2. Passenger side (-X right)
-            Vec3(vehicle.position.x - leftX * sideDist, vehicle.position.y, vehicle.position.z - leftZ * sideDist),
+            Vec3(centerX - leftX * sideDist, vehicle.position.y, centerZ - leftZ * sideDist),
             // 3. Behind vehicle (-Z)
-            Vec3(vehicle.position.x - sinY * endDist, vehicle.position.y, vehicle.position.z - cosY * endDist),
+            Vec3(centerX - sinY * endDist, vehicle.position.y, centerZ - cosY * endDist),
             // 4. In front of vehicle (+Z)
-            Vec3(vehicle.position.x + sinY * endDist, vehicle.position.y, vehicle.position.z + cosY * endDist)
+            Vec3(centerX + sinY * endDist, vehicle.position.y, centerZ + cosY * endDist),
+            // 5-8. Diagonal corners in case another vehicle is parked flush beside doors & bumpers
+            Vec3(centerX + leftX * sideDist + sinY * (profile.halfLength + 0.65f), vehicle.position.y, centerZ + leftZ * sideDist + cosY * (profile.halfLength + 0.65f)),
+            Vec3(centerX - leftX * sideDist + sinY * (profile.halfLength + 0.65f), vehicle.position.y, centerZ - leftZ * sideDist + cosY * (profile.halfLength + 0.65f)),
+            Vec3(centerX + leftX * sideDist - sinY * (profile.halfLength + 0.65f), vehicle.position.y, centerZ + leftZ * sideDist - cosY * (profile.halfLength + 0.65f)),
+            Vec3(centerX - leftX * sideDist - sinY * (profile.halfLength + 0.65f), vehicle.position.y, centerZ - leftZ * sideDist - cosY * (profile.halfLength + 0.65f))
         )
 
         for (cand in candidates) {
             val resolved = world.findNearestSafePosition(cand, radius = 0.45f)
             val dx = resolved.x - cand.x
             val dz = resolved.z - cand.z
-            if (sqrt(dx * dx + dz * dz) < 0.75f && !world.terrain.isDeepWaterBlocked(resolved.x, resolved.z, resolved.y)) {
+            if (sqrt(dx * dx + dz * dz) < 0.75f &&
+                !world.terrain.isDeepWaterBlocked(resolved.x, resolved.z, resolved.y) &&
+                isClearOfAllVehicles(resolved)
+            ) {
                 return resolved
             }
         }
-        return world.findNearestSafePosition(vehicle.position, radius = 0.65f)
+
+        // Guaranteed non-overlapping fallback beside driver side
+        val fallbackOrigin = Vec3(
+            centerX + leftX * (sideDist + 0.6f),
+            vehicle.position.y,
+            centerZ + leftZ * (sideDist + 0.6f)
+        )
+        return world.findNearestSafePosition(fallbackOrigin, radius = 0.65f)
     }
 
     fun reset() {

@@ -1,5 +1,7 @@
 package com.example.game.npc
 
+import com.example.game.audio.CharacterFootstepAudioSpec
+import com.example.game.audio.FootSide
 import com.example.game.gltf.GltfAsset
 import com.example.game.gltf.SkeletalAnimator
 import com.example.game.player.AnimationState
@@ -106,8 +108,18 @@ class NpcAnimationSystem {
 
         for (i in pool.indices) {
             val npc = pool[i]
-            if (!npc.active || !npc.isInCameraFrustum) continue
-            if (npc.lodLevel == NpcLodLevel.FAR_LOW || npc.lodLevel == NpcLodLevel.INACTIVE_OFFSCREEN) continue
+            if (!npc.active) continue
+            val isLocomotion = (npc.animState == AnimationState.WALK || npc.animState == AnimationState.JOG) &&
+                npc.horizontalSpeed > 0.35f
+            val withinAudioRange = npc.distanceToPlayer <= CharacterFootstepAudioSpec.npcSpatial.maxDistanceMeters
+
+            if (!npc.isInCameraFrustum || npc.lodLevel == NpcLodLevel.FAR_LOW || npc.lodLevel == NpcLodLevel.INACTIVE_OFFSCREEN) {
+                // Close pedestrians walking behind/beside the camera still produce accurate spatial footsteps
+                if (isLocomotion && withinAudioRange) {
+                    advanceOffscreenFootstepPhase(npc, safeDt)
+                }
+                continue
+            }
 
             val slot = npc.poolSlot
             var animator = assignedAnimators[slot]
@@ -123,7 +135,12 @@ class NpcAnimationSystem {
                 animator = acquireAnimator(slot, npc)
                 if (animator != null) activeAssigned++
             }
-            if (animator == null) continue
+            if (animator == null) {
+                if (isLocomotion && withinAudioRange) {
+                    advanceOffscreenFootstepPhase(npc, safeDt)
+                }
+                continue
+            }
 
             timeAccumulator[slot] += safeDt
 
@@ -169,7 +186,6 @@ class NpcAnimationSystem {
                 animator.clearExpressivePosture()
             }
 
-            val isLocomotion = npc.animState == AnimationState.WALK || npc.animState == AnimationState.JOG
             val speedScale = if (isLocomotion && npc.animState.nominalSpeed > 0.1f) {
                 (npc.horizontalSpeed / npc.animState.nominalSpeed * npc.preset.walkingStyle.animCadenceFactor)
                     .coerceIn(0.45f, 1.50f)
@@ -184,13 +200,32 @@ class NpcAnimationSystem {
                 isLocomotionStride = isLocomotion,
                 groundAligned = groundAlign
             )
-            if (stepHit && npc.lodLevel == NpcLodLevel.NEAR_HIGH) {
+            npc.offscreenStridePhase = animator.currentNormalizedPhase
+            if (stepHit && withinAudioRange) {
                 npc.footstepPending = true
+                npc.footstepSide = animator.lastFootstepSide
             }
             evaluatedCount++
         }
 
         return evaluatedCount
+    }
+
+    private fun advanceOffscreenFootstepPhase(npc: NpcInstance, dt: Float) {
+        val clipDurSec = if (npc.animState == AnimationState.JOG) 0.72f else 1.00f
+        val nomSpeed = npc.animState.nominalSpeed.coerceAtLeast(1.2f)
+        val speedScale = (npc.horizontalSpeed / nomSpeed * npc.preset.walkingStyle.animCadenceFactor)
+            .coerceIn(0.45f, 1.50f)
+        val prev = npc.offscreenStridePhase.coerceIn(0f, 1f)
+        val curr = (prev + (dt * speedScale / clipDurSec)) % 1.0f
+        npc.offscreenStridePhase = curr
+        if (SkeletalAnimator.crossedPhaseMarker(prev, curr, CharacterFootstepAudioSpec.LEFT_HEEL_STRIKE_PHASE)) {
+            npc.footstepPending = true
+            npc.footstepSide = FootSide.LEFT
+        } else if (SkeletalAnimator.crossedPhaseMarker(prev, curr, CharacterFootstepAudioSpec.RIGHT_HEEL_STRIKE_PHASE)) {
+            npc.footstepPending = true
+            npc.footstepSide = FootSide.RIGHT
+        }
     }
 
     private fun acquireAnimator(slot: Int, npc: NpcInstance): SkeletalAnimator? {

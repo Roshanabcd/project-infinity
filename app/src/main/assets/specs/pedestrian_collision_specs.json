@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "specId": "pedestrian_collision_v1",
+  "revision": "PHASE-3.3.4-R4",
+  "coordinateSystem": {
+    "upAxis": "+Y",
+    "forwardAxisAtYawZero": "+Z",
+    "leftAxisAtYawZero": "+X",
+    "units": "meters_seconds_mps_degrees"
+  },
+  "vehicleCollisionSpecRef": "specs/vehicle_collision_specs.json",
+  "capsuleGeometry": {
+    "pedestrianRadiusMeters": 0.36,
+    "playerRadiusMeters": 0.38,
+    "pedestrianHeightMeters": 1.76,
+    "playerStandHeightMeters": 1.78,
+    "playerCrouchHeightMeters": 1.18,
+    "maxStepUpMeters": 0.34,
+    "maxHorizontalSubStepMeters": 0.16,
+    "maxSubStepsPerFrame": 6,
+    "solidWallPaddingMeters": 0.006,
+    "solidResolutionPasses": 2
+  },
+  "crowdSeparation": {
+    "crowdSpatialCellSizeMeters": 4.0,
+    "minNpcNpcSeparationMeters": 0.72,
+    "minPlayerNpcSeparationMeters": 0.74,
+    "separationPaddingMeters": 0.01,
+    "maxSeparationIterations": 3,
+    "playerVsNpcPushRatioPlayer": 0.45,
+    "playerVsNpcPushRatioNpc": 0.55,
+    "playerVsAnchoredNpcPushRatioPlayer": 1.0,
+    "verticalOverlapToleranceMeters": 0.10
+  },
+  "vehicleImpact": {
+    "vehicleClearancePaddingMeters": 0.06,
+    "verticalClearanceMarginMeters": 0.15,
+    "vehicleSweepThresholdSpeedMps": 5.0,
+    "vehicleMaxSweepSubSteps": 8,
+    "vehicleSweepStepMeters": 0.45,
+    "glancingSpeedMinMps": 0.6,
+    "lowBumpSpeedMinMps": 2.2,
+    "mediumImpactSpeedMinMps": 6.5,
+    "highImpactSpeedMinMps": 12.0,
+    "forwardMomentumTransferRatio": 0.42,
+    "lateralDeflectionBias": 0.68,
+    "minKnockbackSpeedMps": 2.0,
+    "maxKnockbackSpeedMps": 7.6,
+    "knockbackFrictionDecelMps2": 10.5,
+    "minImpactRecoverySec": 0.85,
+    "maxImpactRecoverySec": 2.05,
+    "glancingReactDurationSec": 1.15,
+    "twoWheelerSpeedRetentionOnImpact": 0.88
+  },
+  "obstacleAvoidanceAndRecovery": {
+    "vehicleAvoidanceMarginMeters": 0.95,
+    "vehicleAvoidanceStrength": 2.15,
+    "movingVehicleLookaheadSec": 1.45,
+    "wallAvoidanceProbeMeters": 0.85,
+    "wallAvoidanceStrength": 1.45,
+    "stuckProgressThresholdMeters": 0.55,
+    "stuckTimeoutSec": 2.2,
+    "maxStuckRecoveryAttemptsBeforeRelocate": 3,
+    "safeSpawnVehicleMarginMeters": 0.90,
+    "safeSpawnNpcMinDistMeters": 2.40
+  },
+  "crossPlatformMapping": {
+    "androidNativeEngine": {
+      "solverClass": "com.example.game.physics.PedestrianCollisionSolver",
+      "playerPhysicsClass": "com.example.game.physics.PhysicsSystem",
+      "npcControllerClass": "com.example.game.npc.NpcController"
+    },
+    "godotLinuxWindows": {
+      "pedestrianNodeType": "CharacterBody3D",
+      "collisionShapeType": "CapsuleShape3D",
+      "navigationAvoidanceNode": "NavigationAgent3D",
+      "collisionLayers": {
+        "worldStatic": 1,
+        "vehicles": 2,
+        "player": 4,
+        "pedestrians": 8
+      }
+    }
+  }
+}

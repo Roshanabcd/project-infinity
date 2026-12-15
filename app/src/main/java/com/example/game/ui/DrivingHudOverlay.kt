@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
@@ -78,6 +79,7 @@ import com.example.game.traffic.TrafficMapOverlayData
 import com.example.game.vehicle.DrivingControlPreset
 import com.example.game.vehicle.VehicleDamageTier
 import com.example.game.vehicle.VehicleDriveType
+import com.example.game.vehicle.VehicleEngineState
 import com.example.game.vehicle.VehicleHudTelemetry
 import com.example.game.vehicle.VehicleInputManager
 import com.example.game.world.MinimapWorldData
@@ -198,6 +200,48 @@ fun DrivingHudOverlay(
                         )
                     }
 
+                    // Authoritative Engine Status Badge (Phase 3.3.4-R5 — never contradicts damage state)
+                    val engineAccent = when (vehicleTelemetry.engineState) {
+                        VehicleEngineState.RUNNING -> HealthEmerald
+                        VehicleEngineState.OFF -> SolarAmber
+                        VehicleEngineState.DISABLED -> StaminaExhausted
+                        VehicleEngineState.HUMAN_POWERED -> ElectricCyan
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(engineAccent.copy(alpha = 0.18f))
+                                .border(1.dp, engineAccent.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .testTag("driving_engine_status_badge")
+                        ) {
+                            Text(
+                                text = vehicleTelemetry.engineState.displayLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = engineAccent
+                            )
+                        }
+                        if (vehicleTelemetry.engineState == VehicleEngineState.DISABLED) {
+                            Text(
+                                text = "TAP RECOVER",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StaminaExhausted
+                            )
+                        } else if (vehicleTelemetry.engineState == VehicleEngineState.OFF) {
+                            Text(
+                                text = "IGNITION OFF",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SolarAmber
+                            )
+                        }
+                    }
+
                     // Digital Speedometer + Gear Badge
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -289,8 +333,13 @@ fun DrivingHudOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val conditionLabel = if (vehicleTelemetry.damageTier == VehicleDamageTier.ENGINE_DISABLED) {
+                            "CRITICAL DAMAGE"
+                        } else {
+                            vehicleTelemetry.damageTier.displayName.uppercase()
+                        }
                         Text(
-                            text = vehicleTelemetry.damageTier.displayName.uppercase(),
+                            text = conditionLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = hpColor
                         )
@@ -436,6 +485,19 @@ fun DrivingHudOverlay(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!isBicycle) {
+                            val ignitionAccent = when (vehicleTelemetry.engineState) {
+                                VehicleEngineState.RUNNING -> HealthEmerald
+                                VehicleEngineState.DISABLED -> StaminaExhausted
+                                VehicleEngineState.OFF, VehicleEngineState.HUMAN_POWERED -> SolarAmber
+                            }
+                            DrivingSmallIconBtn(
+                                icon = Icons.Default.PowerSettingsNew,
+                                cd = stringResource(R.string.cd_driving_ignition),
+                                active = vehicleTelemetry.engineState != VehicleEngineState.OFF,
+                                accent = ignitionAccent,
+                                tag = "driving_ignition_button",
+                                onClick = { vehicleInput.triggerToggleIgnition() }
+                            )
                             DrivingSmallIconBtn(
                                 icon = Icons.Default.Highlight,
                                 cd = stringResource(R.string.cd_driving_headlights),
@@ -456,7 +518,7 @@ fun DrivingHudOverlay(
                         DrivingSmallIconBtn(
                             icon = Icons.Default.Refresh,
                             cd = stringResource(R.string.cd_driving_recover),
-                            active = vehicleTelemetry.damageTier == VehicleDamageTier.ENGINE_DISABLED,
+                            active = vehicleTelemetry.engineState == VehicleEngineState.DISABLED,
                             accent = HealthEmerald,
                             tag = "driving_recover_button",
                             onClick = { vehicleInput.triggerRecoverVehicle() }
@@ -622,13 +684,25 @@ fun DrivingHudOverlay(
                         tag = "driving_brake_button",
                         onHoldChange = { held -> vehicleInput.setBrakeReverse(if (held) 1f else 0f) }
                     )
+                    val accelLabel = when {
+                        isBicycle -> "PEDAL"
+                        vehicleTelemetry.engineState == VehicleEngineState.DISABLED -> "DEAD"
+                        vehicleTelemetry.engineState == VehicleEngineState.OFF -> "OFF"
+                        else -> "GAS"
+                    }
+                    val accelAccent = when {
+                        isBicycle -> HealthEmerald
+                        vehicleTelemetry.engineState == VehicleEngineState.DISABLED -> StaminaExhausted
+                        vehicleTelemetry.engineState == VehicleEngineState.OFF -> SolarAmber
+                        else -> HealthEmerald
+                    }
                     HoldTouchButton(
                         icon = null,
-                        label = if (isBicycle) "PEDAL" else "GAS",
+                        label = accelLabel,
                         cd = stringResource(R.string.cd_driving_accel),
                         width = 74.dp,
                         height = 92.dp,
-                        accent = HealthEmerald,
+                        accent = accelAccent,
                         tag = "driving_accel_button",
                         onHoldChange = { held -> vehicleInput.setThrottle(if (held) 1f else 0f) }
                     )

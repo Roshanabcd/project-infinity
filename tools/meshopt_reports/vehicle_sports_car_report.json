@@ -1,0 +1,1927 @@
+{
+  "phase": "PHASE-3.3.4-O2",
+  "targetAsset": "models/vehicles/vehicle_sports_car.glb",
+  "vehicleCategory": "SPORTS_CAR",
+  "displayName": "Veloce Apex GT",
+  "tool": "gltfpack 1.3",
+  "repository": "https://github.com/zeux/meshoptimizer",
+  "license": "MIT",
+  "flags": [
+    "-noq",
+    "-km",
+    "-kn",
+    "-ke",
+    "-kv"
+  ],
+  "geometryPreservedExact": true,
+  "perSlotBoundsPreservedExact": true,
+  "materialsPreservedExact": true,
+  "texturesPreservedSha256Exact": true,
+  "original": {
+    "path": "tools/source_models/vehicle_sports_car_unoptimized.glb",
+    "fileBytes": 111052,
+    "fileSha256": "3d6790ca0abb95505ea1980e91d9d809e835c91cb39656970d8b1d2a816e58ef",
+    "generator": "Project Infinity Vehicle GLB Generator (Phase 2.4)",
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "totalVertices": 2440,
+    "totalTriangles": 2524,
+    "boundsMin": [
+      -1.12,
+      -0.34,
+      -2.28
+    ],
+    "boundsMax": [
+      1.12,
+      1.24,
+      2.325
+    ],
+    "aggregateFifo16": {
+      "vertices_transformed": 3064,
+      "acmr": 1.213946,
+      "atvr": 1.255738
+    },
+    "aggregateFifo32": {
+      "vertices_transformed": 2601,
+      "acmr": 1.030507,
+      "atvr": 1.065984
+    },
+    "aggregateVertexFetch": {
+      "bytes_fetched": 127232,
+      "overfetch": 1.002774
+    },
+    "materials": [
+      {
+        "name": "body_paint",
+        "baseColorFactor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metallicFactor": 0.45,
+        "roughnessFactor": 0.22,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "glass",
+        "baseColorFactor": [
+          0.1,
+          0.16,
+          0.24,
+          0.92
+        ],
+        "metallicFactor": 0.25,
+        "roughnessFactor": 0.08,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "trim_interior",
+        "baseColorFactor": [
+          0.22,
+          0.24,
+          0.27,
+          1.0
+        ],
+        "metallicFactor": 0.18,
+        "roughnessFactor": 0.62,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "lights_head",
+        "baseColorFactor": [
+          0.95,
+          0.96,
+          0.88,
+          1.0
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.12,
+        "emissiveFactor": [
+          0.15,
+          0.15,
+          0.12
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_brake",
+        "baseColorFactor": [
+          0.82,
+          0.1,
+          0.1,
+          1.0
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.18,
+        "emissiveFactor": [
+          0.12,
+          0.01,
+          0.01
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_reverse",
+        "baseColorFactor": [
+          0.92,
+          0.94,
+          0.96,
+          1.0
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.15,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_indicator",
+        "baseColorFactor": [
+          0.96,
+          0.62,
+          0.08,
+          1.0
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.2,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "wheel_tire",
+        "baseColorFactor": [
+          0.18,
+          0.18,
+          0.2,
+          1.0
+        ],
+        "metallicFactor": 0.04,
+        "roughnessFactor": 0.86,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "wheel_rim",
+        "baseColorFactor": [
+          0.84,
+          0.86,
+          0.9,
+          1.0
+        ],
+        "metallicFactor": 0.78,
+        "roughnessFactor": 0.24,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      }
+    ],
+    "images": [
+      {
+        "index": 0,
+        "name": "vehicle_paint",
+        "mimeType": "image/png",
+        "byteLength": 847,
+        "sha256": "026ecb945d7e562077ea1d5b393868e18000a2cfda6950cf737156c51dd35765"
+      },
+      {
+        "index": 1,
+        "name": "vehicle_tire",
+        "mimeType": "image/png",
+        "byteLength": 1166,
+        "sha256": "7a50934073f0f79f4615569734fb12b308783859129c863f23a693061daec04e"
+      },
+      {
+        "index": 2,
+        "name": "vehicle_trim",
+        "mimeType": "image/png",
+        "byteLength": 497,
+        "sha256": "10c86b5fe6c668d1dadc69ac8a033637d18d383998caf7bb85aa451dc74c5c54"
+      }
+    ],
+    "primitives": [
+      {
+        "slotName": "body_paint",
+        "materialIndex": 0,
+        "vertexCount": 200,
+        "triangleCount": 356,
+        "fifo16": {
+          "vertices_transformed": 389,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 1.092697,
+          "atvr": 1.945
+        },
+        "fifo32": {
+          "vertices_transformed": 349,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.980337,
+          "atvr": 1.745
+        },
+        "vertexFetch": {
+          "bytes_fetched": 10432,
+          "overfetch": 1.003077
+        },
+        "bounds": {
+          "min": [
+            -0.96,
+            0.22238,
+            -2.16
+          ],
+          "max": [
+            0.96,
+            1.24,
+            2.2
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 38,
+          "meanIndexJump": 15.1406
+        }
+      },
+      {
+        "slotName": "glass",
+        "materialIndex": 1,
+        "vertexCount": 16,
+        "triangleCount": 8,
+        "fifo16": {
+          "vertices_transformed": 16,
+          "unique_vertices": 16,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 16,
+          "unique_vertices": 16,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 832,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.8598,
+            0.82,
+            -1.58
+          ],
+          "max": [
+            0.8598,
+            1.2,
+            1.11
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3478
+        }
+      },
+      {
+        "slotName": "trim_interior",
+        "materialIndex": 2,
+        "vertexCount": 216,
+        "triangleCount": 108,
+        "fifo16": {
+          "vertices_transformed": 216,
+          "unique_vertices": 216,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 216,
+          "unique_vertices": 216,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 11264,
+          "overfetch": 1.002849
+        },
+        "bounds": {
+          "min": [
+            -1.12,
+            0.22,
+            -2.27
+          ],
+          "max": [
+            1.12,
+            1.0,
+            2.31
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3344
+        }
+      },
+      {
+        "slotName": "interior_dash",
+        "materialIndex": 2,
+        "vertexCount": 186,
+        "triangleCount": 116,
+        "fifo16": {
+          "vertices_transformed": 206,
+          "unique_vertices": 186,
+          "warps_executed": 1,
+          "acmr": 1.775862,
+          "atvr": 1.107527
+        },
+        "fifo32": {
+          "vertices_transformed": 186,
+          "unique_vertices": 186,
+          "warps_executed": 1,
+          "acmr": 1.603448,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 9728,
+          "overfetch": 1.00579
+        },
+        "bounds": {
+          "min": [
+            -0.8414,
+            0.41,
+            -0.7346
+          ],
+          "max": [
+            0.8414,
+            0.895,
+            1.11
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 7,
+          "meanIndexJump": 2.3314
+        }
+      },
+      {
+        "slotName": "interior_gauges",
+        "materialIndex": 3,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.1,
+            0.72761,
+            0.70852
+          ],
+          "max": [
+            0.5924,
+            0.8596,
+            0.78652
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "interior_seats",
+        "materialIndex": 2,
+        "vertexCount": 336,
+        "triangleCount": 168,
+        "fifo16": {
+          "vertices_transformed": 336,
+          "unique_vertices": 336,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 336,
+          "unique_vertices": 336,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 17472,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.6724,
+            0.36,
+            -0.49385
+          ],
+          "max": [
+            0.6724,
+            1.12,
+            0.07
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.334
+        }
+      },
+      {
+        "slotName": "interior_mirror",
+        "materialIndex": 8,
+        "vertexCount": 38,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 38,
+          "unique_vertices": 38,
+          "warps_executed": 1,
+          "acmr": 1.055556,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 38,
+          "unique_vertices": 38,
+          "warps_executed": 1,
+          "acmr": 1.055556,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 1984,
+          "overfetch": 1.004049
+        },
+        "bounds": {
+          "min": [
+            -0.11,
+            1.0575,
+            0.496
+          ],
+          "max": [
+            0.11,
+            1.1926,
+            0.55171
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 5,
+          "meanIndexJump": 3.2617
+        }
+      },
+      {
+        "slotName": "chrome_trim",
+        "materialIndex": 8,
+        "vertexCount": 330,
+        "triangleCount": 372,
+        "fifo16": {
+          "vertices_transformed": 446,
+          "unique_vertices": 330,
+          "warps_executed": 1,
+          "acmr": 1.198925,
+          "atvr": 1.351515
+        },
+        "fifo32": {
+          "vertices_transformed": 330,
+          "unique_vertices": 330,
+          "warps_executed": 1,
+          "acmr": 0.887097,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 17216,
+          "overfetch": 1.003263
+        },
+        "bounds": {
+          "min": [
+            -1.105,
+            0.23055,
+            -2.28
+          ],
+          "max": [
+            1.105,
+            1.00132,
+            2.325
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 63,
+          "meanIndexJump": 4.2305
+        }
+      },
+      {
+        "slotName": "door_fl",
+        "materialIndex": 0,
+        "vertexCount": 72,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 3776,
+          "overfetch": 1.008547
+        },
+        "bounds": {
+          "min": [
+            -0.04,
+            -0.26,
+            -1.18
+          ],
+          "max": [
+            0.07,
+            0.2904,
+            0.0
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3364
+        }
+      },
+      {
+        "slotName": "steering_wheel",
+        "materialIndex": 2,
+        "vertexCount": 256,
+        "triangleCount": 304,
+        "fifo16": {
+          "vertices_transformed": 280,
+          "unique_vertices": 256,
+          "warps_executed": 1,
+          "acmr": 0.921053,
+          "atvr": 1.09375
+        },
+        "fifo32": {
+          "vertices_transformed": 256,
+          "unique_vertices": 256,
+          "warps_executed": 1,
+          "acmr": 0.842105,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 13312,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.19029,
+            -0.19029,
+            -0.04
+          ],
+          "max": [
+            0.19029,
+            0.19029,
+            0.03
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 104,
+          "meanIndexJump": 3.3403
+        }
+      },
+      {
+        "slotName": "lights_head",
+        "materialIndex": 3,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.8228,
+            0.515,
+            2.09
+          ],
+          "max": [
+            0.8228,
+            0.645,
+            2.21
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_brake",
+        "materialIndex": 4,
+        "vertexCount": 72,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 3776,
+          "overfetch": 1.008547
+        },
+        "bounds": {
+          "min": [
+            -0.862,
+            0.615,
+            -2.17
+          ],
+          "max": [
+            0.862,
+            1.2025,
+            -0.995
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3364
+        }
+      },
+      {
+        "slotName": "lights_reverse",
+        "materialIndex": 5,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.48664,
+            0.59,
+            -2.17
+          ],
+          "max": [
+            0.48664,
+            0.65,
+            -2.07
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_ind_left",
+        "materialIndex": 6,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            0.7828,
+            0.515,
+            -2.15
+          ],
+          "max": [
+            0.902,
+            0.705,
+            2.18
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_ind_right",
+        "materialIndex": 6,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.902,
+            0.515,
+            -2.15
+          ],
+          "max": [
+            -0.7828,
+            0.705,
+            2.18
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "wheel_tire",
+        "materialIndex": 7,
+        "vertexCount": 200,
+        "triangleCount": 400,
+        "fifo16": {
+          "vertices_transformed": 421,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 1.0525,
+          "atvr": 2.105
+        },
+        "fifo32": {
+          "vertices_transformed": 210,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.525,
+          "atvr": 1.05
+        },
+        "vertexFetch": {
+          "bytes_fetched": 10432,
+          "overfetch": 1.003077
+        },
+        "bounds": {
+          "min": [
+            -0.1252,
+            -0.34,
+            -0.34
+          ],
+          "max": [
+            0.1252,
+            0.34,
+            0.34
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 9,
+          "meanIndexJump": 13.1359
+        }
+      },
+      {
+        "slotName": "wheel_rim",
+        "materialIndex": 8,
+        "vertexCount": 226,
+        "triangleCount": 368,
+        "fifo16": {
+          "vertices_transformed": 256,
+          "unique_vertices": 226,
+          "warps_executed": 1,
+          "acmr": 0.695652,
+          "atvr": 1.132743
+        },
+        "fifo32": {
+          "vertices_transformed": 226,
+          "unique_vertices": 226,
+          "warps_executed": 1,
+          "acmr": 0.61413,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 11776,
+          "overfetch": 1.002042
+        },
+        "bounds": {
+          "min": [
+            -0.11466,
+            -0.2176,
+            -0.2176
+          ],
+          "max": [
+            0.11466,
+            0.2176,
+            0.2176
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 86,
+          "meanIndexJump": 4.349
+        }
+      },
+      {
+        "slotName": "lod1_proxy",
+        "materialIndex": 0,
+        "vertexCount": 52,
+        "triangleCount": 96,
+        "fifo16": {
+          "vertices_transformed": 76,
+          "unique_vertices": 52,
+          "warps_executed": 1,
+          "acmr": 0.791667,
+          "atvr": 1.461538
+        },
+        "fifo32": {
+          "vertices_transformed": 54,
+          "unique_vertices": 52,
+          "warps_executed": 1,
+          "acmr": 0.5625,
+          "atvr": 1.038462
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2752,
+          "overfetch": 1.017751
+        },
+        "bounds": {
+          "min": [
+            -0.96,
+            0.22,
+            -2.16
+          ],
+          "max": [
+            0.96,
+            0.92,
+            2.2
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 16,
+          "meanIndexJump": 6.878
+        }
+      }
+    ],
+    "aggregateVertexFetchLocality": {
+      "firstUseInversions": 328,
+      "meanIndexJump": 6.5512
+    }
+  },
+  "optimized": {
+    "path": "app/src/main/assets/models/vehicles/vehicle_sports_car.glb",
+    "fileBytes": 107984,
+    "fileSha256": "6acf0f163409d9ebf2cace9b205083f6c332636b0a836135207f51f8da04bc29",
+    "generator": "gltfpack 1.3",
+    "extensionsUsed": [],
+    "extensionsRequired": [],
+    "totalVertices": 2439,
+    "totalTriangles": 2524,
+    "boundsMin": [
+      -1.12,
+      -0.34,
+      -2.28
+    ],
+    "boundsMax": [
+      1.12,
+      1.24,
+      2.325
+    ],
+    "aggregateFifo16": {
+      "vertices_transformed": 2615,
+      "acmr": 1.036054,
+      "atvr": 1.072161
+    },
+    "aggregateFifo32": {
+      "vertices_transformed": 2519,
+      "acmr": 0.998019,
+      "atvr": 1.0328
+    },
+    "aggregateVertexFetch": {
+      "bytes_fetched": 127232,
+      "overfetch": 1.003185
+    },
+    "materials": [
+      {
+        "name": "body_paint",
+        "baseColorFactor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallicFactor": 0.45,
+        "roughnessFactor": 0.22,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "glass",
+        "baseColorFactor": [
+          0.1,
+          0.16,
+          0.24,
+          0.92
+        ],
+        "metallicFactor": 0.25,
+        "roughnessFactor": 0.08,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "trim_interior",
+        "baseColorFactor": [
+          0.22,
+          0.24,
+          0.27,
+          1
+        ],
+        "metallicFactor": 0.18,
+        "roughnessFactor": 0.62,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "lights_head",
+        "baseColorFactor": [
+          0.95,
+          0.96,
+          0.88,
+          1
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.12,
+        "emissiveFactor": [
+          0.15,
+          0.15,
+          0.12
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_brake",
+        "baseColorFactor": [
+          0.82,
+          0.1,
+          0.1,
+          1
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.18,
+        "emissiveFactor": [
+          0.12,
+          0.01,
+          0.01
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_reverse",
+        "baseColorFactor": [
+          0.92,
+          0.94,
+          0.96,
+          1
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.15,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "lights_indicator",
+        "baseColorFactor": [
+          0.96,
+          0.62,
+          0.08,
+          1
+        ],
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.2,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      },
+      {
+        "name": "wheel_tire",
+        "baseColorFactor": [
+          0.18,
+          0.18,
+          0.2,
+          1
+        ],
+        "metallicFactor": 0.04,
+        "roughnessFactor": 0.86,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": true
+      },
+      {
+        "name": "wheel_rim",
+        "baseColorFactor": [
+          0.84,
+          0.86,
+          0.9,
+          1
+        ],
+        "metallicFactor": 0.78,
+        "roughnessFactor": 0.24,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "hasBaseColorTexture": false
+      }
+    ],
+    "images": [
+      {
+        "index": 0,
+        "name": "vehicle_paint",
+        "mimeType": "image/png",
+        "byteLength": 847,
+        "sha256": "026ecb945d7e562077ea1d5b393868e18000a2cfda6950cf737156c51dd35765"
+      },
+      {
+        "index": 1,
+        "name": "vehicle_tire",
+        "mimeType": "image/png",
+        "byteLength": 1166,
+        "sha256": "7a50934073f0f79f4615569734fb12b308783859129c863f23a693061daec04e"
+      },
+      {
+        "index": 2,
+        "name": "vehicle_trim",
+        "mimeType": "image/png",
+        "byteLength": 497,
+        "sha256": "10c86b5fe6c668d1dadc69ac8a033637d18d383998caf7bb85aa451dc74c5c54"
+      }
+    ],
+    "primitives": [
+      {
+        "slotName": "body_paint",
+        "materialIndex": 0,
+        "vertexCount": 200,
+        "triangleCount": 356,
+        "fifo16": {
+          "vertices_transformed": 259,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.727528,
+          "atvr": 1.295
+        },
+        "fifo32": {
+          "vertices_transformed": 245,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.688202,
+          "atvr": 1.225
+        },
+        "vertexFetch": {
+          "bytes_fetched": 10432,
+          "overfetch": 1.003077
+        },
+        "bounds": {
+          "min": [
+            -0.96,
+            0.22238,
+            -2.16
+          ],
+          "max": [
+            0.96,
+            1.24,
+            2.2
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 10.8351
+        }
+      },
+      {
+        "slotName": "glass",
+        "materialIndex": 1,
+        "vertexCount": 16,
+        "triangleCount": 8,
+        "fifo16": {
+          "vertices_transformed": 16,
+          "unique_vertices": 16,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 16,
+          "unique_vertices": 16,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 832,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.8598,
+            0.82,
+            -1.58
+          ],
+          "max": [
+            0.8598,
+            1.2,
+            1.11
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3478
+        }
+      },
+      {
+        "slotName": "trim_interior",
+        "materialIndex": 2,
+        "vertexCount": 216,
+        "triangleCount": 108,
+        "fifo16": {
+          "vertices_transformed": 216,
+          "unique_vertices": 216,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 216,
+          "unique_vertices": 216,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 11264,
+          "overfetch": 1.002849
+        },
+        "bounds": {
+          "min": [
+            -1.12,
+            0.22,
+            -2.27
+          ],
+          "max": [
+            1.12,
+            1.0,
+            2.31
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3344
+        }
+      },
+      {
+        "slotName": "interior_dash",
+        "materialIndex": 2,
+        "vertexCount": 186,
+        "triangleCount": 116,
+        "fifo16": {
+          "vertices_transformed": 186,
+          "unique_vertices": 186,
+          "warps_executed": 1,
+          "acmr": 1.603448,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 186,
+          "unique_vertices": 186,
+          "warps_executed": 1,
+          "acmr": 1.603448,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 9728,
+          "overfetch": 1.00579
+        },
+        "bounds": {
+          "min": [
+            -0.8414,
+            0.41,
+            -0.7346
+          ],
+          "max": [
+            0.8414,
+            0.895,
+            1.11
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.9741
+        }
+      },
+      {
+        "slotName": "interior_gauges",
+        "materialIndex": 3,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.1,
+            0.72761,
+            0.70852
+          ],
+          "max": [
+            0.5924,
+            0.8596,
+            0.78652
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "interior_seats",
+        "materialIndex": 2,
+        "vertexCount": 336,
+        "triangleCount": 168,
+        "fifo16": {
+          "vertices_transformed": 336,
+          "unique_vertices": 336,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 336,
+          "unique_vertices": 336,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 17472,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.6724,
+            0.36,
+            -0.49385
+          ],
+          "max": [
+            0.6724,
+            1.12,
+            0.07
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.334
+        }
+      },
+      {
+        "slotName": "interior_mirror",
+        "materialIndex": 8,
+        "vertexCount": 38,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 38,
+          "unique_vertices": 38,
+          "warps_executed": 1,
+          "acmr": 1.055556,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 38,
+          "unique_vertices": 38,
+          "warps_executed": 1,
+          "acmr": 1.055556,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 1984,
+          "overfetch": 1.004049
+        },
+        "bounds": {
+          "min": [
+            -0.11,
+            1.0575,
+            0.496
+          ],
+          "max": [
+            0.11,
+            1.1926,
+            0.55171
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 2.6822
+        }
+      },
+      {
+        "slotName": "chrome_trim",
+        "materialIndex": 8,
+        "vertexCount": 330,
+        "triangleCount": 372,
+        "fifo16": {
+          "vertices_transformed": 342,
+          "unique_vertices": 330,
+          "warps_executed": 1,
+          "acmr": 0.919355,
+          "atvr": 1.036364
+        },
+        "fifo32": {
+          "vertices_transformed": 330,
+          "unique_vertices": 330,
+          "warps_executed": 1,
+          "acmr": 0.887097,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 17216,
+          "overfetch": 1.003263
+        },
+        "bounds": {
+          "min": [
+            -1.105,
+            0.23055,
+            -2.28
+          ],
+          "max": [
+            1.105,
+            1.00132,
+            2.325
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 3.2314
+        }
+      },
+      {
+        "slotName": "door_fl",
+        "materialIndex": 0,
+        "vertexCount": 72,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 3776,
+          "overfetch": 1.008547
+        },
+        "bounds": {
+          "min": [
+            -0.04,
+            -0.26,
+            -1.18
+          ],
+          "max": [
+            0.07,
+            0.2904,
+            0.0
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3364
+        }
+      },
+      {
+        "slotName": "steering_wheel",
+        "materialIndex": 2,
+        "vertexCount": 255,
+        "triangleCount": 304,
+        "fifo16": {
+          "vertices_transformed": 259,
+          "unique_vertices": 255,
+          "warps_executed": 1,
+          "acmr": 0.851974,
+          "atvr": 1.015686
+        },
+        "fifo32": {
+          "vertices_transformed": 255,
+          "unique_vertices": 255,
+          "warps_executed": 1,
+          "acmr": 0.838816,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 13312,
+          "overfetch": 1.003922
+        },
+        "bounds": {
+          "min": [
+            -0.19029,
+            -0.19029,
+            -0.04
+          ],
+          "max": [
+            0.19029,
+            0.19029,
+            0.03
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 2.5686
+        }
+      },
+      {
+        "slotName": "lights_head",
+        "materialIndex": 3,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.8228,
+            0.515,
+            2.09
+          ],
+          "max": [
+            0.8228,
+            0.645,
+            2.21
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_brake",
+        "materialIndex": 4,
+        "vertexCount": 72,
+        "triangleCount": 36,
+        "fifo16": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 72,
+          "unique_vertices": 72,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 3776,
+          "overfetch": 1.008547
+        },
+        "bounds": {
+          "min": [
+            -0.862,
+            0.615,
+            -2.17
+          ],
+          "max": [
+            0.862,
+            1.2025,
+            -0.995
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.3364
+        }
+      },
+      {
+        "slotName": "lights_reverse",
+        "materialIndex": 5,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.48664,
+            0.59,
+            -2.17
+          ],
+          "max": [
+            0.48664,
+            0.65,
+            -2.07
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_ind_left",
+        "materialIndex": 6,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            0.7828,
+            0.515,
+            -2.15
+          ],
+          "max": [
+            0.902,
+            0.705,
+            2.18
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "lights_ind_right",
+        "materialIndex": 6,
+        "vertexCount": 48,
+        "triangleCount": 24,
+        "fifo16": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "fifo32": {
+          "vertices_transformed": 48,
+          "unique_vertices": 48,
+          "warps_executed": 1,
+          "acmr": 2.0,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2496,
+          "overfetch": 1.0
+        },
+        "bounds": {
+          "min": [
+            -0.902,
+            0.515,
+            -2.15
+          ],
+          "max": [
+            -0.7828,
+            0.705,
+            2.18
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 1.338
+        }
+      },
+      {
+        "slotName": "wheel_tire",
+        "materialIndex": 7,
+        "vertexCount": 200,
+        "triangleCount": 400,
+        "fifo16": {
+          "vertices_transformed": 290,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.725,
+          "atvr": 1.45
+        },
+        "fifo32": {
+          "vertices_transformed": 235,
+          "unique_vertices": 200,
+          "warps_executed": 1,
+          "acmr": 0.5875,
+          "atvr": 1.175
+        },
+        "vertexFetch": {
+          "bytes_fetched": 10432,
+          "overfetch": 1.003077
+        },
+        "bounds": {
+          "min": [
+            -0.1252,
+            -0.34,
+            -0.34
+          ],
+          "max": [
+            0.1252,
+            0.34,
+            0.34
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 15.5588
+        }
+      },
+      {
+        "slotName": "wheel_rim",
+        "materialIndex": 8,
+        "vertexCount": 226,
+        "triangleCount": 368,
+        "fifo16": {
+          "vertices_transformed": 230,
+          "unique_vertices": 226,
+          "warps_executed": 1,
+          "acmr": 0.625,
+          "atvr": 1.017699
+        },
+        "fifo32": {
+          "vertices_transformed": 226,
+          "unique_vertices": 226,
+          "warps_executed": 1,
+          "acmr": 0.61413,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 11776,
+          "overfetch": 1.002042
+        },
+        "bounds": {
+          "min": [
+            -0.11466,
+            -0.2176,
+            -0.2176
+          ],
+          "max": [
+            0.11466,
+            0.2176,
+            0.2176
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 3.3917
+        }
+      },
+      {
+        "slotName": "lod1_proxy",
+        "materialIndex": 0,
+        "vertexCount": 52,
+        "triangleCount": 96,
+        "fifo16": {
+          "vertices_transformed": 59,
+          "unique_vertices": 52,
+          "warps_executed": 1,
+          "acmr": 0.614583,
+          "atvr": 1.134615
+        },
+        "fifo32": {
+          "vertices_transformed": 52,
+          "unique_vertices": 52,
+          "warps_executed": 1,
+          "acmr": 0.541667,
+          "atvr": 1.0
+        },
+        "vertexFetch": {
+          "bytes_fetched": 2752,
+          "overfetch": 1.017751
+        },
+        "bounds": {
+          "min": [
+            -0.96,
+            0.22,
+            -2.16
+          ],
+          "max": [
+            0.96,
+            0.92,
+            2.2
+          ]
+        },
+        "vertexFetchLocality": {
+          "firstUseInversions": 0,
+          "meanIndexJump": 5.1568
+        }
+      }
+    ],
+    "aggregateVertexFetchLocality": {
+      "firstUseInversions": 0,
+      "meanIndexJump": 5.8573
+    }
+  },
+  "comparison": {
+    "vertices_deduplicated": 1,
+    "fifo16_transforms_saved": 449,
+    "fifo16_transforms_reduction_pct": 14.65,
+    "fifo16_acmr_before": 1.213946,
+    "fifo16_acmr_after": 1.036054,
+    "fifo16_atvr_before": 1.255738,
+    "fifo16_atvr_after": 1.072161,
+    "fifo32_transforms_saved": 82,
+    "fifo32_transforms_reduction_pct": 3.15,
+    "fifo32_acmr_before": 1.030507,
+    "fifo32_acmr_after": 0.998019,
+    "fifo32_atvr_before": 1.065984,
+    "fifo32_atvr_after": 1.0328,
+    "rendered_lod0_car_fifo16_before": 5019,
+    "rendered_lod0_car_fifo16_after": 4116,
+    "rendered_lod0_car_fifo16_saved": 903,
+    "rendered_lod0_car_fifo16_reduction_pct": 17.99,
+    "rendered_lod0_car_fifo32_before": 3855,
+    "rendered_lod0_car_fifo32_after": 3850,
+    "rendered_lod0_car_fifo32_saved": 5,
+    "rendered_lod0_car_fifo32_reduction_pct": 0.13,
+    "vertex_fetch_bytes_saved_128kb_cache": 0,
+    "vertex_fetch_overfetch_before": 1.002774,
+    "vertex_fetch_overfetch_after": 1.003185,
+    "vertex_fetch_first_use_inversions_before": 328,
+    "vertex_fetch_first_use_inversions_after": 0,
+    "vertex_fetch_mean_index_jump_before": 6.5512,
+    "vertex_fetch_mean_index_jump_after": 5.8573,
+    "file_bytes_delta": -3068
+  }
+}

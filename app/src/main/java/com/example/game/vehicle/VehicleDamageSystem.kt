@@ -3,6 +3,7 @@ package com.example.game.vehicle
 import com.example.game.math.Vec3
 import com.example.game.physics.OrientedBoxCollider
 import com.example.game.physics.VehicleCollisionSpecs
+import com.example.game.physics.VehicleEnvironmentCollisionSolver
 import com.example.game.world.WorldManager
 import kotlin.math.PI
 import kotlin.math.abs
@@ -48,6 +49,7 @@ class VehicleDamageSystem(
 
     private val selfObbScratch = OrientedBoxCollider()
     private val otherObbScratch = OrientedBoxCollider()
+    private val envCollisionSolver = VehicleEnvironmentCollisionSolver()
 
     /**
      * Enforces single-source-of-truth synchronization between [VehicleInstance.health],
@@ -296,6 +298,9 @@ class VehicleDamageSystem(
         vehicle.steerAngleDeg = 0f
         vehicle.smoothedThrottle = 0f
         vehicle.smoothedBrake = 0f
+        vehicle.filteredLongAccelMps2 = 0f
+        vehicle.postCollisionStabilizeTimerSec = 0f
+        for (i in 0 until 4) vehicle.wheelCompression[i] = 0f
         vehicle.throttleInput = 0f
         vehicle.brakeInput = 0f
         vehicle.currentGear = 1
@@ -315,6 +320,7 @@ class VehicleDamageSystem(
         } else if (!vehicle.isOccupiedByPlayer && !vehicle.isTrafficVehicle) {
             vehicle.occupancyState = VehicleOccupancyState.PARKED
         }
+        vehicle.snapRenderPoseToPhysics()
 
         return VehicleRecoveryResult(
             position = vehicle.position,
@@ -371,7 +377,20 @@ class VehicleDamageSystem(
                     vehicle.position.z + sin(rad).toFloat() * ringRadius
                 )
                 val safe = world.findNearestSafePosition(probe, radius = worldRadius)
-                if (!world.terrain.isDeepWaterBlocked(safe.x, safe.z, safe.y) && isClearOfOtherVehicles(safe)) {
+                val clearOfStaticProps = envCollisionSolver.maxPenetrationIntoSolidWorld(
+                    vehicleId = vehicle.id,
+                    category = cat,
+                    x = safe.x,
+                    y = safe.y,
+                    z = safe.z,
+                    yawDeg = vehicle.yawDeg,
+                    spatialGrid = world.spatialGrid,
+                    extraPaddingMeters = 0.15f
+                ) <= 0f
+                if (!world.terrain.isDeepWaterBlocked(safe.x, safe.z, safe.y) &&
+                    clearOfStaticProps &&
+                    isClearOfOtherVehicles(safe)
+                ) {
                     return safe
                 }
             }

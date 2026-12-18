@@ -1,7 +1,9 @@
 package com.example.game.traffic
 
+import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
 import com.example.game.vehicle.VehicleDamageTier
+import com.example.game.vehicle.VehicleStabilitySpec
 import com.example.game.world.IntersectionType
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -68,6 +70,7 @@ class TrafficDriverAI(
             entity.targetSpeedMps = 0f
             entity.desiredThrottle = 0f
             entity.desiredBrake = 1f
+            entity.desiredSteerNorm = applyRateLimitedSteer(entity, 0f, dt)
             entity.wantsHazards = true
             entity.wantsLeftIndicator = false
             entity.wantsRightIndicator = false
@@ -91,7 +94,8 @@ class TrafficDriverAI(
             entity.targetSpeedMps = -2.2f
             entity.desiredThrottle = 0f
             entity.desiredBrake = 0.6f
-            entity.desiredSteerNorm = if (entity.trafficId % 2 == 0) 0.55f else -0.55f
+            val recoverSteer = if (entity.trafficId % 2 == 0) 0.35f else -0.35f
+            entity.desiredSteerNorm = applyRateLimitedSteer(entity, recoverSteer, dt)
             entity.wantsHazards = true
             return
         }
@@ -158,7 +162,7 @@ class TrafficDriverAI(
             }
             setState(entity, desiredState)
             applyLongitudinalControl(entity, targetMps, dt)
-            steerTowardBezierLookahead(entity, lookaheadStep = 0.24f)
+            steerTowardBezierLookahead(entity, lookaheadStep = 0.24f, dt = dt)
             return
         }
 
@@ -337,7 +341,7 @@ class TrafficDriverAI(
         setState(entity, resolvedState)
 
         applyLongitudinalControl(entity, desiredSpeedMps, dt)
-        steerAlongCurrentLane(entity, lane)
+        steerAlongCurrentLane(entity, lane, dt)
 
         // --- E. STUCK DETECTION & RECOVERY ---
         updateStuckDetection(entity, dt, mustStopAtStopLine, blockedSegmentIds, tickSalt)
@@ -420,32 +424,50 @@ class TrafficDriverAI(
 
     private fun applyLongitudinalControl(entity: TrafficVehicleEntity, targetMps: Float, dt: Float) {
         val v = entity.vehicle
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
         entity.targetSpeedMps = targetMps.coerceAtLeast(0f)
         val err = entity.targetSpeedMps - v.forwardSpeedMps
+        val rawThrottle: Float
+        val rawBrake: Float
         when {
             entity.targetSpeedMps <= 0.15f -> {
-                entity.desiredThrottle = 0f
-                entity.desiredBrake = 1.0f
+                rawThrottle = 0f
+                rawBrake = 1.0f
             }
-            err > 0.35f -> {
-                entity.desiredThrottle = (err / 5.5f).coerceIn(0.18f, 0.92f)
-                entity.desiredBrake = 0f
+            err > 0.25f -> {
+                rawThrottle = (err / 5.8f).coerceIn(0.14f, 0.88f)
+                rawBrake = 0f
             }
-            err < -0.55f -> {
-                entity.desiredThrottle = 0f
-                entity.desiredBrake = ((-err) / 4.8f).coerceIn(0.18f, 1.0f)
+            err < -0.45f -> {
+                rawThrottle = 0f
+                rawBrake = ((-err) / 5.0f).coerceIn(0.14f, 1.0f)
             }
             else -> {
-                // Smooth cruise maintenance
-                entity.desiredThrottle = if (entity.targetSpeedMps > 1f) 0.16f else 0f
-                entity.desiredBrake = 0f
+                // Smooth cruise maintenance without bang-bang pitch chatter
+                rawThrottle = if (entity.targetSpeedMps > 1.0f) 0.14f else 0f
+                rawBrake = 0f
             }
+        }
+        val safeDt = dt.coerceIn(0.004f, 0.16f)
+        if (entity.targetSpeedMps <= 0.15f) {
+            entity.desiredThrottle = 0f
+            entity.desiredBrake = rawBrake
+        } else if (rawBrake >= 0.35f && rawBrake > entity.desiredBrake) {
+            // Immediate firm braking onset for red lights, pedestrian yields, and hazard stops
+            entity.desiredThrottle = 0f
+            entity.desiredBrake = rawBrake
+        } else {
+            entity.desiredThrottle = MathUtil.damp(entity.desiredThrottle, rawThrottle, tCfg.throttleSmoothRatePerSec, safeDt)
+            entity.desiredBrake = MathUtil.damp(entity.desiredBrake, rawBrake, tCfg.brakeSmoothRatePerSec, safeDt)
         }
     }
 
-    private fun steerAlongCurrentLane(entity: TrafficVehicleEntity, lane: TrafficLane) {
+    private fun steerAlongCurrentLane(entity: TrafficVehicleEntity, lane: TrafficLane, dt: Float) {
         val v = entity.vehicle
-        val lookahead = (6.5f + v.forwardSpeedMps * 0.55f).coerceIn(6.5f, 16.5f)
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
+        val speed = abs(v.forwardSpeedMps)
+        val lookahead = (tCfg.minLookaheadMeters + speed * tCfg.lookaheadSpeedGainSec)
+            .coerceIn(tCfg.minLookaheadMeters, tCfg.maxLookaheadMeters)
         val sampleS = (entity.laneProgressMeters + lookahead).coerceAtMost(lane.lengthMeters)
         val baseTarget = lane.sampleCenterline(sampleS)
 
@@ -462,10 +484,40 @@ class TrafficDriverAI(
             } else baseTarget
         } else baseTarget
 
-        entity.desiredSteerNorm = computeSteerToPoint(v.position, v.yawDeg, targetPos)
+        // Pure-pursuit heading error toward lookahead point + gentle cross-track Stanley damping
+        val dx = targetPos.x - v.position.x
+        val dz = targetPos.z - v.position.z
+        val distSq = dx * dx + dz * dz
+        val targetYawDeg = if (distSq > 0.25f) {
+            Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
+        } else {
+            lane.yawDeg
+        }
+        val headingErrRad = MathUtil.normalizeAngleDeg(targetYawDeg - v.yawDeg) * MathUtil.DEG_TO_RAD
+
+        var crossTrackRad = 0f
+        if (entity.targetLaneId == null) {
+            val idealNow = lane.sampleCenterline(entity.laneProgressMeters.coerceIn(0f, lane.lengthMeters))
+            // Engine left vector of lane (+X = left when facing +Z): left = (dirZ, -dirX)
+            val laneLeftX = lane.dirZ
+            val laneLeftZ = -lane.dirX
+            val crossTrackErr = (idealNow.x - v.position.x) * laneLeftX + (idealNow.z - v.position.z) * laneLeftZ
+            crossTrackRad = atan2(
+                (tCfg.crossTrackGain * crossTrackErr).toDouble(),
+                (speed + tCfg.crossTrackSofteningMps).toDouble()
+            ).toFloat()
+        }
+
+        val combinedAngleDeg = (headingErrRad * tCfg.headingGain + crossTrackRad) * MathUtil.RAD_TO_DEG
+        val rawSteer = computeNormalizedSteerFromAngleDelta(
+            deltaYawDeg = combinedAngleDeg,
+            maxSteerDeg = v.category.maxSteerDeg,
+            forwardSpeedMps = v.forwardSpeedMps
+        )
+        entity.desiredSteerNorm = applyRateLimitedSteer(entity, rawSteer, dt)
     }
 
-    private fun steerTowardBezierLookahead(entity: TrafficVehicleEntity, lookaheadStep: Float) {
+    private fun steerTowardBezierLookahead(entity: TrafficVehicleEntity, lookaheadStep: Float, dt: Float) {
         val v = entity.vehicle
         val (targetPos, _) = laneManager.evaluateBezierTurn(
             entity.turnStartPos,
@@ -473,21 +525,53 @@ class TrafficDriverAI(
             entity.turnEndPos,
             (entity.turnProgress + lookaheadStep).coerceAtMost(1f)
         )
-        entity.desiredSteerNorm = computeSteerToPoint(v.position, v.yawDeg, targetPos)
+        val rawSteer = computeSteerToPoint(v.position, v.yawDeg, targetPos, v.category.maxSteerDeg, v.forwardSpeedMps)
+        entity.desiredSteerNorm = applyRateLimitedSteer(entity, rawSteer, dt)
     }
 
-    private fun computeSteerToPoint(pos: Vec3, yawDeg: Float, target: Vec3): Float {
+    /**
+     * Authoritative coordinate contract (Phase 3.3.4-R8):
+     * - Engine forward = (+sin(yaw), +cos(yaw)), +yaw turns LEFT.
+     * - `VehiclePhysicsSystem`: positive `cmd.steer` -> positive `steerAngleDeg` -> positive `yawRate` -> turns LEFT.
+     * - Therefore positive `delta = desiredYawDeg - yawDeg` (target is to the LEFT) MUST produce POSITIVE steer!
+     */
+    internal fun computeSteerToPoint(
+        pos: Vec3,
+        yawDeg: Float,
+        target: Vec3,
+        maxSteerDeg: Float = 32f,
+        forwardSpeedMps: Float = 8f
+    ): Float {
         val dx = target.x - pos.x
         val dz = target.z - pos.z
-        if (dx * dx + dz * dz < 0.04f) return 0f
+        if (dx * dx + dz * dz < 0.09f) return 0f
         val desiredYawDeg = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
-        var delta = desiredYawDeg - yawDeg
-        while (delta > 180f) delta -= 360f
-        while (delta < -180f) delta += 360f
-        // Positive delta yaw = left turn = negative steerInput in VehiclePhysicsSystem (-steerInput turns left? Wait: verify!)
-        // In VehiclePhysicsSystem: steerAngleDeg = -steerInput * maxSteerDeg -> yawRate = +(v/L)*tan(steerAngle)
-        // So steerInput < 0 -> steerAngle > 0 -> yaw increases (LEFT). Therefore steerInput = -delta / 28f!
-        return (-delta / 28f).coerceIn(-1f, 1f)
+        val delta = MathUtil.normalizeAngleDeg(desiredYawDeg - yawDeg)
+        return computeNormalizedSteerFromAngleDelta(delta, maxSteerDeg, forwardSpeedMps)
+    }
+
+    private fun computeNormalizedSteerFromAngleDelta(
+        deltaYawDeg: Float,
+        maxSteerDeg: Float,
+        forwardSpeedMps: Float
+    ): Float {
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
+        val denom = maxSteerDeg.coerceIn(22f, 42f)
+        val speedFade = (abs(forwardSpeedMps) / tCfg.lowSpeedSteerFadeMps.coerceAtLeast(0.2f)).coerceIn(0f, 1f)
+        val signedSteer = (deltaYawDeg / denom) * tCfg.steeringSign * speedFade
+        if (abs(signedSteer) < tCfg.steerDeadzoneNorm) return 0f
+        return signedSteer.coerceIn(-1f, 1f)
+    }
+
+    private fun applyRateLimitedSteer(entity: TrafficVehicleEntity, targetSteer: Float, dt: Float): Float {
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
+        val safeDt = dt.coerceIn(0.004f, 0.16f)
+        val maxStep = tCfg.maxSteerRatePerSec * safeDt
+        val clampedTarget = targetSteer.coerceIn(-1f, 1f)
+        val delta = (clampedTarget - entity.prevDesiredSteerNorm).coerceIn(-maxStep, maxStep)
+        val next = (entity.prevDesiredSteerNorm + delta).coerceIn(-1f, 1f)
+        entity.prevDesiredSteerNorm = next
+        return next
     }
 
     private fun beginLaneChange(
@@ -529,7 +613,8 @@ class TrafficDriverAI(
             } else {
                 entity.wantsRightIndicator = true
                 applyLongitudinalControl(entity, min(3.4f, dist * 0.9f), dt)
-                entity.desiredSteerNorm = computeSteerToPoint(v.position, v.yawDeg, spot.position)
+                val rawSteer = computeSteerToPoint(v.position, v.yawDeg, spot.position, v.category.maxSteerDeg, max(v.forwardSpeedMps, 1.5f))
+                entity.desiredSteerNorm = applyRateLimitedSteer(entity, rawSteer, dt)
             }
         } else {
             // EXIT_PARKING
@@ -538,7 +623,8 @@ class TrafficDriverAI(
             val dist = sqrt(dx * dx + dz * dz)
             entity.wantsLeftIndicator = true
             applyLongitudinalControl(entity, 3.6f, dt)
-            entity.desiredSteerNorm = computeSteerToPoint(v.position, v.yawDeg, spot.exitPos)
+            val rawSteer = computeSteerToPoint(v.position, v.yawDeg, spot.exitPos, v.category.maxSteerDeg, max(v.forwardSpeedMps, 1.5f))
+            entity.desiredSteerNorm = applyRateLimitedSteer(entity, rawSteer, dt)
             if (dist < 2.4f) {
                 entity.currentLaneId = spot.linkedLaneId
                 val lane = laneManager.getLane(spot.linkedLaneId)

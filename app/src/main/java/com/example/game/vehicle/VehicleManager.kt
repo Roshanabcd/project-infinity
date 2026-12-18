@@ -56,6 +56,7 @@ class VehicleManager(
     val audioManager = VehicleAudioManager(enableHardwarePlayback = enableAudioHardware)
     val controller = VehicleController(audioManager, damageSystem)
     private var disabledAccelFeedbackCooldownSec: Float = 0f
+    private var staticDamageCooldownSec: Float = 0f
 
     private val _vehicles = ArrayList<VehicleInstance>()
     val vehicles: List<VehicleInstance> get() = _vehicles
@@ -76,6 +77,7 @@ class VehicleManager(
         animationManager.clearParticles()
         _vehicles.clear()
         _vehicles.addAll(spawnManager.createDeterministicWorldVehicles(worldManager))
+        for (i in _vehicles.indices) _vehicles[i].snapRenderPoseToPhysics()
         _customizationTarget.value = null
         publishTelemetry(playerPos = WorldManager.DEFAULT_SPAWN_POS, settings = GameSettings(), navRoute = null)
     }
@@ -181,8 +183,10 @@ class VehicleManager(
             val savedEntry = section.modifiedVehicles.firstOrNull { it.id == seated.id }
             val savedEngineState = VehicleEngineState.fromName(savedEntry?.engineStateName)
             controller.restoreSeatedImmediate(seated, savedEngineState)
+            seated.snapRenderPoseToPhysics()
             cameraManager.snapToVehicle(seated, VehicleCameraMode.CHASE_FAR)
         }
+        for (i in _vehicles.indices) _vehicles[i].snapRenderPoseToPhysics()
         return seated
     }
 
@@ -219,6 +223,9 @@ class VehicleManager(
         // 2. Consume driving input & step active vehicle physics
         if (disabledAccelFeedbackCooldownSec > 0f) {
             disabledAccelFeedbackCooldownSec = (disabledAccelFeedbackCooldownSec - safeDt).coerceAtLeast(0f)
+        }
+        if (staticDamageCooldownSec > 0f) {
+            staticDamageCooldownSec = (staticDamageCooldownSec - safeDt).coerceAtLeast(0f)
         }
         if (active != null && controller.isSeatedDriving) {
             damageSystem.synchronizeVehicleState(active)
@@ -325,10 +332,16 @@ class VehicleManager(
                 if (stepRes.skidding) {
                     audioManager.playTireSkidIfDue()
                 }
-                if (stepRes.impactSpeedMps > 2.4f) {
+                val minAudioSpeed = physicsSystem.environmentCollisionSolver.spec.minImpactAudioSpeedMps
+                if (stepRes.impactSpeedMps > minAudioSpeed) {
                     audioManager.playCollision(stepRes.impactSpeedMps)
-                    val staticDmgEvent = if (stepRes.staticImpactSpeedMps > 2.4f) {
-                        damageSystem.applyImpact(active, stepRes.staticImpactSpeedMps)
+                    val dmgSpeed = if (stepRes.staticDamageSpeedMps > 0f) stepRes.staticDamageSpeedMps else stepRes.staticImpactSpeedMps
+                    val staticDmgEvent = if (dmgSpeed > minAudioSpeed && staticDamageCooldownSec <= 0f) {
+                        val ev = damageSystem.applyImpact(active, dmgSpeed)
+                        if (ev != null) {
+                            staticDamageCooldownSec = physicsSystem.environmentCollisionSolver.spec.staticDamageCooldownSec
+                        }
+                        ev
                     } else {
                         null
                     }
@@ -373,9 +386,17 @@ class VehicleManager(
                     v.velocity = Vec3.ZERO
                     v.forwardSpeedMps = 0f
                     v.lateralSpeedMps = 0f
+                    v.yawRateDegPerSec = 0f
+                    v.steerAngleDeg = 0f
+                    v.leanDeg = 0f
+                    v.leanRateDegPerSec = 0f
+                    v.filteredLongAccelMps2 = 0f
                     v.physicsActive = false
                     v.handbrakeActive = true
+                    v.updateRenderPose(safeDt)
                 }
+            } else if (!v.renderPoseInitialized) {
+                v.snapRenderPoseToPhysics()
             }
         }
 

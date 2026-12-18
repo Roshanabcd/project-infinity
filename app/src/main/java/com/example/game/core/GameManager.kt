@@ -1,5 +1,6 @@
 package com.example.game.core
 
+import android.content.Context
 import android.content.res.AssetManager as AndroidAssetManager
 import com.example.game.audio.AudioManager
 import com.example.game.camera.CameraManager
@@ -14,10 +15,15 @@ import com.example.game.gltf.GltfLoader
 import com.example.game.input.InputManager
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.npc.MicStartRequestResult
+import com.example.game.npc.NpcConversationMode
 import com.example.game.npc.NpcDiagnosticsSnapshot
 import com.example.game.npc.NpcDialogueSession
 import com.example.game.npc.NpcInteractionPrompt
 import com.example.game.npc.NpcManager
+import com.example.game.npc.NpcSpeechRecognitionBackend
+import com.example.game.npc.SpokenIntentAction
+import com.example.game.npc.SpokenInterpretationResult
 import com.example.game.physics.DynamicCapsuleCollider
 import com.example.game.physics.OrientedBoxCollider
 import com.example.game.physics.PhysicsSystem
@@ -117,20 +123,26 @@ class GameManager(
     storageDir: File,
     private val assetBytesProvider: ((String) -> ByteArray?)? = null,
     enableAudioHardware: Boolean = true,
-    hardwareProfile: DeviceHardwareProfile? = null
+    hardwareProfile: DeviceHardwareProfile? = null,
+    appContext: Context? = null,
+    customSpeechBackend: NpcSpeechRecognitionBackend? = null
 ) {
     constructor(
         storageDir: File,
         androidAssets: AndroidAssetManager,
         enableAudioHardware: Boolean = true,
-        hardwareProfile: DeviceHardwareProfile? = null
+        hardwareProfile: DeviceHardwareProfile? = null,
+        appContext: Context? = null,
+        customSpeechBackend: NpcSpeechRecognitionBackend? = null
     ) : this(
         storageDir = storageDir,
         assetBytesProvider = { path ->
             runCatching { androidAssets.open(path).use { it.readBytes() } }.getOrNull()
         },
         enableAudioHardware = enableAudioHardware,
-        hardwareProfile = hardwareProfile
+        hardwareProfile = hardwareProfile,
+        appContext = appContext,
+        customSpeechBackend = customSpeechBackend
     )
 
     val crashDiagnostics = CrashDiagnosticsManager(storageDir)
@@ -172,8 +184,18 @@ class GameManager(
         world = worldManager,
         filesDir = storageDir,
         enableAudioHardware = enableAudioHardware,
-        sharedAudioManager = audioManager
-    )
+        sharedAudioManager = audioManager,
+        appContext = appContext,
+        customSpeechBackend = customSpeechBackend
+    ).apply {
+        applySettings(settingsManager.current)
+        setSpokenActionCallback { result -> handleSpokenNpcConversationAction(result) }
+        setMicStateChangedCallback { updated ->
+            if (updated != null) {
+                _npcDialogueSession.value = updated
+            }
+        }
+    }
     val trafficManager = TrafficManager(
         world = worldManager,
         physicsSystem = vehicleManager.physicsSystem,
@@ -607,6 +629,8 @@ class GameManager(
             extraVehicles = trafficManager.activeTrafficVehicles
         )
         if (entered != null) {
+            npcManager.endInteraction()
+            _npcDialogueSession.value = null
             inputManager.resetAll()
             showBanner("Entering ${entered.category.displayName}")
             publishHudTelemetry()
@@ -618,6 +642,7 @@ class GameManager(
     fun openVehicleCustomization() {
         if (!_uiState.value.isSessionActive) return
         val target = vehicleManager.selectVehicleForCustomization(playerController.position) ?: return
+        npcManager.revokeVoiceMicrophone()
         audioManager.playUiClick(confirm = true)
         inputManager.resetAll()
         vehicleManager.onPause()
@@ -722,10 +747,110 @@ class GameManager(
     }
 
     fun askNpcForDirections() {
-        val session = npcManager.askDirections(playerController.position)
+        val session = npcManager.askDirections(playerController.position, settingsManager.current)
         if (session != null) {
             audioManager.playUiClick(confirm = true)
             _npcDialogueSession.value = session
+        }
+    }
+
+    fun setNpcConversationMode(mode: NpcConversationMode) {
+        val updatedSettings = settingsManager.update { it.copy(npcConversationMode = mode) }
+        val updatedSession = npcManager.setConversationMode(mode, updatedSettings)
+        if (updatedSession != null) {
+            _npcDialogueSession.value = updatedSession
+        }
+        audioManager.playUiClick(confirm = true)
+    }
+
+    fun replayNpcDialogueVoice() {
+        val updatedSettings = if (settingsManager.current.npcConversationMode != NpcConversationMode.VOICE) {
+            settingsManager.update { it.copy(npcConversationMode = NpcConversationMode.VOICE) }
+        } else {
+            settingsManager.current
+        }
+        val updatedSession = npcManager.replayActiveVoiceLine(updatedSettings)
+        if (updatedSession != null) {
+            _npcDialogueSession.value = updatedSession
+        }
+    }
+
+    fun stopNpcDialogueVoice() {
+        val updatedSession = npcManager.stopActiveVoiceLine()
+        if (updatedSession != null) {
+            _npcDialogueSession.value = updatedSession
+        }
+    }
+
+    /**
+     * Phase 3.3.5-B: Explicitly authorizes and activates offline microphone listening during an active
+     * Voice conversation (handling barge-in interruption, permission prompts, and text fallback).
+     */
+    fun requestNpcVoiceListening(): MicStartRequestResult {
+        val result = npcManager.requestStartVoiceListening(
+            isPlayingScreen = _uiState.value.screen == GameScreen.PLAYING,
+            isPlayerInVehicle = vehicleManager.isInVehicle()
+        )
+        _npcDialogueSession.value = npcManager.interactionSystem.activeSession
+        return result
+    }
+
+    fun onNpcMicPermissionResult(granted: Boolean): MicStartRequestResult {
+        val result = npcManager.onMicPermissionResult(
+            granted = granted,
+            isPlayingScreen = _uiState.value.screen == GameScreen.PLAYING,
+            isPlayerInVehicle = vehicleManager.isInVehicle()
+        )
+        _npcDialogueSession.value = npcManager.interactionSystem.activeSession
+        return result
+    }
+
+    fun cancelNpcVoiceListening() {
+        val updated = npcManager.cancelVoiceListening()
+        _npcDialogueSession.value = updated
+    }
+
+    fun toggleNpcAutoTurnListening() {
+        val updated = npcManager.toggleAutoTurnListening()
+        _npcDialogueSession.value = updated
+        audioManager.playUiClick(confirm = updated?.autoTurnEnabled == true)
+    }
+
+    private fun handleSpokenNpcConversationAction(result: SpokenInterpretationResult) {
+        when (result.action) {
+            SpokenIntentAction.SELECT_OPTION -> {
+                val matched = result.matchedOption ?: return
+                val session = npcManager.selectDialogueOption(
+                    playerPos = playerController.position,
+                    optionId = matched.id,
+                    settings = settingsManager.current,
+                    spokenTranscriptOverride = result.transcript
+                )
+                audioManager.playUiClick(confirm = session != null && !session.isClosing)
+                _npcDialogueSession.value = session
+            }
+            SpokenIntentAction.REPLAY_NPC_LINE -> {
+                replayNpcDialogueVoice()
+            }
+            SpokenIntentAction.SWITCH_TO_TEXT -> {
+                setNpcConversationMode(NpcConversationMode.TEXT)
+            }
+            SpokenIntentAction.END_CONVERSATION -> {
+                endNpcInteraction()
+            }
+            SpokenIntentAction.CANCEL_LISTENING -> {
+                _npcDialogueSession.value = npcManager.interactionSystem.syncVoiceState(
+                    npcManager.voiceManager.playbackState,
+                    npcManager.voiceConversationCoordinator.state
+                )
+            }
+            SpokenIntentAction.ECHO_REJECTED,
+            SpokenIntentAction.UNRECOGNIZED -> {
+                _npcDialogueSession.value = npcManager.interactionSystem.syncVoiceState(
+                    npcManager.voiceManager.playbackState,
+                    npcManager.voiceConversationCoordinator.state
+                )
+            }
         }
     }
 
@@ -741,6 +866,7 @@ class GameManager(
 
     fun openWorldMap(fromScreen: GameScreen = GameScreen.PLAYING) {
         if (!_uiState.value.isSessionActive) return
+        npcManager.revokeVoiceMicrophone()
         audioManager.playUiClick(confirm = false)
         inputManager.resetAll()
         vehicleManager.inputManager.resetAll()
@@ -812,6 +938,7 @@ class GameManager(
     // =========================================================================
 
     fun openCustomization(fromScreen: GameScreen) {
+        npcManager.revokeVoiceMicrophone()
         audioManager.playUiClick(confirm = false)
         inputManager.resetAll()
         vehicleManager.inputManager.resetAll()
@@ -897,6 +1024,7 @@ class GameManager(
     }
 
     fun openSettings(fromScreen: GameScreen) {
+        npcManager.revokeVoiceMicrophone()
         audioManager.playUiClick(confirm = false)
         _uiState.value = _uiState.value.copy(
             screen = GameScreen.SETTINGS,
@@ -971,6 +1099,8 @@ class GameManager(
         val updated = settingsManager.update(transform)
         audioManager.applySettings(updated)
         vehicleManager.applySettings(updated)
+        npcManager.applySettings(updated)
+        _npcDialogueSession.value = npcManager.interactionSystem.activeSession
     }
 
     fun applyRecommendedDeviceSettings() {
@@ -1257,7 +1387,8 @@ class GameManager(
             vehicles = combinedVehiclesScratch,
             settings = settings,
             adaptivePopulationMultiplier = latestAdaptivePopMultiplier,
-            playerAppearance = customizationManager.current
+            playerAppearance = customizationManager.current,
+            isPlayingScreen = _uiState.value.screen == GameScreen.PLAYING
         )
 
         // 3b. Phase 3.3.4-R4: Mutual on-foot Player-to-NPC separation after NPC step so walking

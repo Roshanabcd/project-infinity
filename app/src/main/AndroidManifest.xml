@@ -7,7 +7,22 @@
         android:glEsVersion="0x00030000"
         android:required="true" />
 
-    <!-- Phase 1 is 100% offline: intentionally zero INTERNET or dangerous permissions -->
+    <!-- Optional microphone feature so devices without a mic still install cleanly with text fallback -->
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
+    <!-- 100% offline: zero INTERNET permission; RECORD_AUDIO requested at runtime only during authorized NPC voice conversations -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"

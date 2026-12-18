@@ -21,18 +21,18 @@ data class PersistedNpcStateBundle(
 )
 
 /**
- * Phase 3.1 + 3.3.1 + 3.3.4 Lightweight Offline NPC State Persistence (Pure-Kotlin JSON — JVM & Android identical):
- * - Schema v3 (100% backward compatible reading Schema v1 and v2 files!)
+ * Phase 3.1 + 3.3.1 + 3.3.4 + 3.3.6 Lightweight Offline NPC State Persistence (Pure-Kotlin JSON — JVM & Android identical):
+ * - Schema v4 (100% backward compatible reading Schema v1, v2, and v3 files!)
  * - Persists bounded state for:
  *     * Important district residents (max 16)
  *     * Notable greeted ambient seeds (max 10)
- *     * Bounded NPC memory & relationship records (max 16 important + 32 ambient = 48 total, <= 6 recent events each)
+ *     * Bounded 5-axis NPC memory & relationship records (max 16 important + 32 ambient = 48 total, <= 6 recent events each)
  * - Never bloats save files by serializing transient unencountered pedestrians
  * - Completely separate from SaveSystem v1–v3 so all existing saves remain 100% backward compatible
  */
 class NpcPersistenceManager(private val filesDir: File?) {
     companion object {
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = NpcRelationshipSocialSpec.PERSISTENCE_SCHEMA_VERSION
         const val MAX_PERSISTED_NPCS = 10
         const val MAX_PERSISTED_IMPORTANT = 16
         const val MAX_PERSISTED_MEMORIES =
@@ -124,12 +124,14 @@ class NpcPersistenceManager(private val filesDir: File?) {
                             "\"trust\":${m.trust}," +
                             "\"respect\":${m.respect}," +
                             "\"hostility\":${m.hostility}," +
+                            "\"fear\":${m.fear}," +
                             "\"convCount\":${rec.conversationCount}," +
                             "\"totalInt\":${rec.totalInteractions}," +
                             "\"lastDistrict\":\"${escapeJson(rec.lastDistrictName)}\"," +
                             "\"topicsMask\":${rec.discussedTopicsMask}," +
                             "\"lastOrder\":${rec.lastTouchedOrder}," +
                             "\"unresolved\":${rec.unresolvedIncident}," +
+                            "\"assistCount\":${rec.assistanceCount}," +
                             "\"events\":\"${escapeJson(encodedEvents)}\"}$comma"
                     )
                 }
@@ -236,7 +238,7 @@ class NpcPersistenceManager(private val filesDir: File?) {
     private fun parseMemoryRecords(raw: String): List<NpcMemoryRecord> {
         val out = ArrayList<NpcMemoryRecord>(MAX_PERSISTED_MEMORIES)
         val memRegex = Regex(
-            """\{"identityId":"([^"]+)","isImportant":(true|false),"displayName":"([^"]*)","friendship":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"trust":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"respect":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"hostility":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"convCount":(\d+),"totalInt":(\d+),"lastDistrict":"([^"]*)","topicsMask":(\d+),"lastOrder":(\d+),"unresolved":(true|false),"events":"([^"]*)"\}"""
+            """\{"identityId":"([^"]+)","isImportant":(true|false),"displayName":"([^"]*)","friendship":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"trust":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"respect":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?),"hostility":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?:,"fear":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?))?,"convCount":(\d+),"totalInt":(\d+),"lastDistrict":"([^"]*)","topicsMask":(\d+),"lastOrder":(\d+),"unresolved":(true|false)(?:,"assistCount":(\d+))?,"events":"([^"]*)"\}"""
         )
         for (m in memRegex.findAll(raw)) {
             if (out.size >= MAX_PERSISTED_MEMORIES) break
@@ -244,7 +246,8 @@ class NpcPersistenceManager(private val filesDir: File?) {
                 friendship = m.groupValues[4].toFloatOrNull() ?: 20f,
                 trust = m.groupValues[5].toFloatOrNull() ?: 25f,
                 respect = m.groupValues[6].toFloatOrNull() ?: 25f,
-                hostility = m.groupValues[7].toFloatOrNull() ?: 0f
+                hostility = m.groupValues[7].toFloatOrNull() ?: 0f,
+                fear = m.groupValues[8].toFloatOrNull() ?: 0f
             ).normalized()
             out.add(
                 NpcMemoryRecord(
@@ -252,13 +255,14 @@ class NpcPersistenceManager(private val filesDir: File?) {
                     isImportant = m.groupValues[2] == "true",
                     displayName = unescapeJson(m.groupValues[3]),
                     metrics = metrics,
-                    conversationCount = (m.groupValues[8].toIntOrNull() ?: 0).coerceAtLeast(0),
-                    totalInteractions = (m.groupValues[9].toIntOrNull() ?: 0).coerceAtLeast(0),
-                    lastDistrictName = unescapeJson(m.groupValues[10]),
-                    discussedTopicsMask = (m.groupValues[11].toIntOrNull() ?: 0).coerceAtLeast(0),
-                    recentEvents = decodeRecentEvents(unescapeJson(m.groupValues[14])),
-                    lastTouchedOrder = (m.groupValues[12].toLongOrNull() ?: 0L).coerceAtLeast(0L),
-                    unresolvedIncident = m.groupValues[13] == "true"
+                    conversationCount = (m.groupValues[9].toIntOrNull() ?: 0).coerceAtLeast(0),
+                    totalInteractions = (m.groupValues[10].toIntOrNull() ?: 0).coerceAtLeast(0),
+                    lastDistrictName = unescapeJson(m.groupValues[11]),
+                    discussedTopicsMask = (m.groupValues[12].toIntOrNull() ?: 0).coerceAtLeast(0),
+                    recentEvents = decodeRecentEvents(unescapeJson(m.groupValues[16])),
+                    lastTouchedOrder = (m.groupValues[13].toLongOrNull() ?: 0L).coerceAtLeast(0L),
+                    unresolvedIncident = m.groupValues[14] == "true",
+                    assistanceCount = (m.groupValues[15].toIntOrNull() ?: 0).coerceAtLeast(0)
                 )
             )
         }

@@ -9,10 +9,13 @@ import com.example.game.vehicle.VehicleDriveType
 import com.example.game.vehicle.VehicleInstance
 import com.example.game.vehicle.VehicleOccupancyState
 import com.example.game.vehicle.VehiclePhysicsSystem
+import com.example.game.vehicle.VehicleStabilitySpec
 import com.example.game.world.WorldManager
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -49,13 +52,20 @@ class TrafficVehicleController(
         perception: TrafficPerceptionSystem
     ): Float {
         val v = entity.vehicle
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
         entity.prevPosition = v.position
+        if (entity.collisionGraceTimerSec > 0f) {
+            entity.collisionGraceTimerSec = (entity.collisionGraceTimerSec - dt).coerceAtLeast(0f)
+        }
 
         // Consume any vehicle-to-vehicle impact already resolved against this traffic car by VehicleManager
         val pendingImpact = v.pendingTrafficImpactSpeedMps
         val pendingInvolvedPlayer = v.pendingTrafficImpactInvolvedPlayer
         v.pendingTrafficImpactSpeedMps = 0f
         v.pendingTrafficImpactInvolvedPlayer = false
+        if (pendingImpact > 0.1f) {
+            entity.collisionGraceTimerSec = max(entity.collisionGraceTimerSec, tCfg.postCollisionGraceSec)
+        }
 
         // 1. Handle parked & NPC driver entry/exit choreography before moving the vehicle
         if (entity.driverPhase != NpcDriverPhase.SEATED_DRIVING) {
@@ -79,7 +89,7 @@ class TrafficVehicleController(
 
         // 2. Step vehicle kinematics based on LOD tier
         if (entity.lodLevel.fullPhysics && !entity.inIntersectionTurn && entity.driverState != TrafficDriverState.PARK_VEHICLE) {
-            // NEAR LOD: Real Phase 2.3 VehiclePhysicsSystem + gentle lane-rail stabilization
+            // NEAR LOD: Real VehiclePhysicsSystem + gentle non-conflicting lateral & heading stabilization
             v.engineRunning = v.category.hasEngine && v.damageTier != VehicleDamageTier.ENGINE_DISABLED
             v.physicsActive = true
             val cmd = VehicleControlCommand(
@@ -96,25 +106,47 @@ class TrafficVehicleController(
                 dt = dt
             )
             if (stepRes.impactSpeedMps > impactSpeed) impactSpeed = stepRes.impactSpeedMps
+            if (impactSpeed > 0.1f || stepRes.vehicleImpactSpeedMps > 0.05f) {
+                entity.collisionGraceTimerSec = max(entity.collisionGraceTimerSec, tCfg.postCollisionGraceSec)
+            }
 
             // Update lane progress from real integrated world position
             updateLaneProgressFromWorldPosition(entity)
 
-            // Subtle lateral centering assist — disabled during/after collisions so vehicles never clip back together
-            if (impactSpeed <= 0.1f &&
+            // Gentle lateral-only centering & yaw alignment assist (never overwrites Y elevation or fights collisions)
+            if (entity.collisionGraceTimerSec <= 0f &&
+                impactSpeed <= 0.1f &&
                 entity.targetLaneId == null &&
+                abs(v.forwardSpeedMps) > 0.5f &&
                 entity.driverState != TrafficDriverState.HANDLE_COLLISION &&
                 entity.driverState != TrafficDriverState.RECOVER_STUCK &&
                 entity.driverState != TrafficDriverState.EXIT_PARKING
             ) {
                 val lane = laneManager.getLane(entity.currentLaneId)
                 if (lane != null) {
-                    val ideal = lane.sampleCenterline(entity.laneProgressMeters)
-                    val blend = (dt * 2.2f).coerceIn(0f, 0.25f)
-                    val nx = MathUtil.lerp(v.position.x, ideal.x, blend)
-                    val nz = MathUtil.lerp(v.position.z, ideal.z, blend)
-                    val ny = world.getTerrainHeight(nx, nz)
-                    v.position = Vec3(nx, ny, nz)
+                    val ideal = lane.sampleCenterline(entity.laneProgressMeters.coerceIn(0f, lane.lengthMeters))
+                    val laneLeftX = lane.dirZ
+                    val laneLeftZ = -lane.dirX
+                    val latErr = (ideal.x - v.position.x) * laneLeftX + (ideal.z - v.position.z) * laneLeftZ
+                    val headingErr = abs(shortestAngleDelta(v.yawDeg, lane.yawDeg))
+                    if (abs(latErr) <= tCfg.nearLaneCenterAssistMaxMeters && headingErr < 22f) {
+                        val latCorr = latErr * (1f - kotlin.math.exp((-tCfg.nearLaneCenterAssistRatePerSec * dt).toDouble()).toFloat())
+                        v.position = Vec3(
+                            v.position.x + laneLeftX * latCorr,
+                            v.position.y,
+                            v.position.z + laneLeftZ * latCorr
+                        )
+                        if (headingErr < 14f && abs(latErr) < 0.55f) {
+                            v.yawDeg = dampAngleDeg(v.yawDeg, lane.yawDeg, tCfg.nearLaneYawAssistRatePerSec, dt)
+                            val sY = MathUtil.sinDeg(v.yawDeg)
+                            val cY = MathUtil.cosDeg(v.yawDeg)
+                            v.velocity = Vec3(
+                                sY * v.forwardSpeedMps + cY * v.lateralSpeedMps,
+                                v.velocity.y,
+                                cY * v.forwardSpeedMps - sY * v.lateralSpeedMps
+                            )
+                        }
+                    }
                 }
             }
 
@@ -131,6 +163,7 @@ class TrafficVehicleController(
             }
         } else {
             // MEDIUM/FAR LOD or smooth Bezier intersection turn / parking glide
+            v.physicsActive = false
             val kinImpact = stepKinematicMotion(entity, dt, allVehicles, playerVehicle, elapsedWorldSec, pendingImpact, pendingInvolvedPlayer)
             if (kinImpact > impactSpeed) impactSpeed = kinImpact
         }
@@ -138,7 +171,7 @@ class TrafficVehicleController(
         // 3. Check intersection entry / exit & parking arrival transitions
         advanceLaneAndIntersectionTransitions(entity, perception)
 
-        // 4. Keep seated NPC driver anchored precisely to the driver seat
+        // 4. Keep seated NPC driver anchored precisely to the smoothed driver seat
         syncSeatedDriverTransform(entity)
         return impactSpeed
     }
@@ -155,18 +188,18 @@ class TrafficVehicleController(
         val v = entity.vehicle
         val cat = v.category
         val profile = entity.driverProfile
+        val stability = VehicleStabilitySpec.profileFor(cat)
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
+        val safeDt = dt.coerceIn(0.004f, 0.05f)
         val maxAccel = profile.comfortAccelMps2 * 1.15f
         val maxBrake = profile.comfortBrakeMps2 * 1.55f
 
         val curSpeed = v.forwardSpeedMps
-        val target = if (entity.driverState == TrafficDriverState.HANDLE_COLLISION || pendingImpact > 0.5f || v.isEngineDisabled) {
-            0f
-        } else {
-            entity.targetSpeedMps
-        }
+        val inCollisionPause = entity.driverState == TrafficDriverState.HANDLE_COLLISION || pendingImpact > 0.5f || v.isEngineDisabled
+        val target = if (inCollisionPause) 0f else entity.targetSpeedMps
         val nextSpeed = when {
-            target > curSpeed -> (curSpeed + maxAccel * dt).coerceAtMost(target)
-            target < curSpeed -> (curSpeed - maxBrake * dt).coerceAtLeast(target)
+            target > curSpeed -> (curSpeed + maxAccel * safeDt).coerceAtMost(target)
+            target < curSpeed -> (curSpeed - maxBrake * safeDt).coerceAtLeast(target)
             else -> target
         }
 
@@ -176,14 +209,18 @@ class TrafficVehicleController(
         v.brakeLightsOn = (target < curSpeed - 0.5f) || (abs(nextSpeed) < 0.25f && entity.desiredBrake > 0.3f)
         v.reverseLightsOn = nextSpeed < -0.1f
 
-        val travelDist = nextSpeed * dt
+        val travelDist = nextSpeed * safeDt
+        val prevYaw = v.yawDeg
+        val wheelbase = (cat.wheelFrontZ - cat.wheelRearZ).coerceAtLeast(1.0f)
 
-        if (entity.driverState == TrafficDriverState.HANDLE_COLLISION || pendingImpact > 0.5f) {
-            // Do not snap back onto lane rails while recovering from a collision
-            val decelX = v.position.x + v.velocity.x * dt * 0.35f
-            val decelZ = v.position.z + v.velocity.z * dt * 0.35f
-            val decelY = world.getTerrainHeight(decelX, decelZ)
+        if (inCollisionPause) {
+            // Decelerate cleanly without snapping back onto lane rails
+            val decelX = v.position.x + v.velocity.x * safeDt * 0.35f
+            val decelZ = v.position.z + v.velocity.z * safeDt * 0.35f
+            val decelY = physicsSystem.sampleSupportHeight(decelX, decelZ, v.position.y)
             v.position = Vec3(decelX, decelY, decelZ)
+            v.yawRateDegPerSec = MathUtil.damp(v.yawRateDegPerSec, 0f, stability.yawRateDamping, safeDt)
+            v.steerAngleDeg = MathUtil.damp(v.steerAngleDeg, 0f, stability.steerSelfCenterRate, safeDt)
         } else if (entity.driverState == TrafficDriverState.PARK_VEHICLE ||
             entity.driverState == TrafficDriverState.EXIT_PARKING
         ) {
@@ -197,17 +234,20 @@ class TrafficVehicleController(
                     val step = travelDist.coerceAtMost(dist)
                     val nx = v.position.x + (dx / dist) * step
                     val nz = v.position.z + (dz / dist) * step
-                    val ny = world.getTerrainHeight(nx, nz)
+                    val ny = physicsSystem.sampleSupportHeight(nx, nz, v.position.y)
                     v.position = Vec3(nx, ny, nz)
                     val targetYaw = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
-                    v.yawDeg = dampAngleDeg(v.yawDeg, targetYaw, 6.5f, dt)
+                    v.yawDeg = stepRateLimitedYaw(v.yawDeg, targetYaw, 6.5f, tCfg.kinematicMaxYawRateDegPerSec, safeDt)
                 }
                 if (entity.driverState == TrafficDriverState.PARK_VEHICLE && dist < 1.35f) {
                     // Completed parking approach -> transition to parked state + NPC driver exit choreography
-                    v.position = Vec3(spot.position.x, world.getTerrainHeight(spot.position.x, spot.position.z), spot.position.z)
+                    val parkY = physicsSystem.sampleSupportHeight(spot.position.x, spot.position.z, v.position.y)
+                    v.position = Vec3(spot.position.x, parkY, spot.position.z)
                     v.yawDeg = spot.yawDeg
                     v.forwardSpeedMps = 0f
                     v.velocity = Vec3.ZERO
+                    v.yawRateDegPerSec = 0f
+                    v.steerAngleDeg = 0f
                     v.handbrakeActive = true
                     v.engineRunning = false
                     v.occupancyState = VehicleOccupancyState.PARKED
@@ -218,7 +258,7 @@ class TrafficVehicleController(
                 }
             }
         } else if (entity.inIntersectionTurn) {
-            // Advance smoothly along Bezier turn arc
+            // Advance smoothly along Bezier turn arc with walkable bridge/ground elevation
             val arcLen = entity.turnArcLengthMeters.coerceAtLeast(4f)
             entity.turnProgress = (entity.turnProgress + (travelDist / arcLen)).coerceIn(0f, 1.05f)
             val (pos, tangent) = laneManager.evaluateBezierTurn(
@@ -227,12 +267,19 @@ class TrafficVehicleController(
                 entity.turnEndPos,
                 entity.turnProgress.coerceAtMost(1f)
             )
-            v.position = pos
+            val turnY = physicsSystem.sampleSupportHeight(pos.x, pos.z, v.position.y)
+            v.position = Vec3(pos.x, MathUtil.damp(v.position.y, turnY, stability.groundFollowRatePerSec, safeDt), pos.z)
             val targetYaw = Math.toDegrees(atan2(tangent.x.toDouble(), tangent.z.toDouble())).toFloat()
-            val prevYaw = v.yawDeg
-            v.yawDeg = dampAngleDeg(v.yawDeg, targetYaw, 10.5f, dt)
-            val yawDelta = shortestAngleDelta(prevYaw, v.yawDeg)
-            v.steerAngleDeg = MathUtil.damp(v.steerAngleDeg, (yawDelta / dt.coerceAtLeast(0.01f) * 0.45f).coerceIn(-cat.maxSteerDeg, cat.maxSteerDeg), 9f, dt)
+            v.yawDeg = stepRateLimitedYaw(v.yawDeg, targetYaw, 9.0f, tCfg.kinematicMaxYawRateDegPerSec, safeDt)
+        } else if (entity.collisionGraceTimerSec > 0f) {
+            // Post-collision grace window: glide smoothly along current heading instead of snapping back into obstacle
+            val sinCur = MathUtil.sinDeg(v.yawDeg)
+            val cosCur = MathUtil.cosDeg(v.yawDeg)
+            val nx = v.position.x + sinCur * travelDist * 0.65f
+            val nz = v.position.z + cosCur * travelDist * 0.65f
+            val ny = physicsSystem.sampleSupportHeight(nx, nz, v.position.y)
+            v.position = Vec3(nx, MathUtil.damp(v.position.y, ny, stability.groundFollowRatePerSec, safeDt), nz)
+            updateLaneProgressFromWorldPosition(entity)
         } else {
             val lane = laneManager.getLane(entity.currentLaneId)
             if (lane != null) {
@@ -244,59 +291,119 @@ class TrafficVehicleController(
                 if (entity.targetLaneId != null) {
                     val destLane = laneManager.getLane(entity.targetLaneId!!)
                     if (destLane != null) {
-                        val destPt = destLane.sampleCenterline(entity.laneProgressMeters.coerceAtMost(destLane.lengthMeters))
                         val t = entity.laneChangeProgress.coerceIn(0f, 1f)
                         val smooth = t * t * (3f - 2f * t)
+                        val destPt = destLane.sampleCenterline(entity.laneProgressMeters.coerceAtMost(destLane.lengthMeters))
                         desiredPos = Vec3(
                             basePt.x + (destPt.x - basePt.x) * smooth,
                             basePt.y,
                             basePt.z + (destPt.z - basePt.z) * smooth
                         )
-                        val mdx = desiredPos.x - v.position.x
-                        val mdz = desiredPos.z - v.position.z
-                        if (mdx * mdx + mdz * mdz > 0.01f) {
+                        // Lookahead along lane-change curve (avoids jittery frame-to-frame chord atan2 at low speed)
+                        val lookS = (entity.laneProgressMeters + 6.0f).coerceAtMost(lane.lengthMeters)
+                        val lookBase = lane.sampleCenterline(lookS)
+                        val lookDest = destLane.sampleCenterline(lookS.coerceAtMost(destLane.lengthMeters))
+                        val tAhead = (t + 0.22f).coerceIn(0f, 1f)
+                        val smoothAhead = tAhead * tAhead * (3f - 2f * tAhead)
+                        val aheadX = lookBase.x + (lookDest.x - lookBase.x) * smoothAhead
+                        val aheadZ = lookBase.z + (lookDest.z - lookBase.z) * smoothAhead
+                        val mdx = aheadX - desiredPos.x
+                        val mdz = aheadZ - desiredPos.z
+                        if (mdx * mdx + mdz * mdz > 0.25f) {
                             targetYaw = Math.toDegrees(atan2(mdx.toDouble(), mdz.toDouble())).toFloat()
                         }
                     }
                 }
 
-                val ny = world.getTerrainHeight(desiredPos.x, desiredPos.z)
-                v.position = Vec3(desiredPos.x, ny, desiredPos.z)
-                val prevYaw = v.yawDeg
-                v.yawDeg = dampAngleDeg(v.yawDeg, targetYaw, 9.5f, dt)
-                val yawDelta = shortestAngleDelta(prevYaw, v.yawDeg)
-                v.steerAngleDeg = MathUtil.damp(v.steerAngleDeg, (yawDelta / dt.coerceAtLeast(0.01f) * 0.45f).coerceIn(-cat.maxSteerDeg, cat.maxSteerDeg), 8f, dt)
+                // Blend smoothly toward desired lane point to avoid single-frame jumps after LOD transitions
+                val posBlend = 1f - kotlin.math.exp((-14f * safeDt).toDouble()).toFloat()
+                val nx = MathUtil.lerp(v.position.x, desiredPos.x, posBlend)
+                val nz = MathUtil.lerp(v.position.z, desiredPos.z, posBlend)
+                val ny = physicsSystem.sampleSupportHeight(nx, nz, v.position.y)
+                val smoothY = MathUtil.damp(v.position.y, ny, stability.groundFollowRatePerSec, safeDt)
+                v.position = Vec3(nx, smoothY, nz)
+                v.yawDeg = stepRateLimitedYaw(v.yawDeg, targetYaw, 8.5f, tCfg.kinematicMaxYawRateDegPerSec, safeDt)
             }
         }
 
-        // Update velocity vector, wheel rotation, bicycle pedals, slope pitch, and 2-wheel lean
+        // Physical Ackermann curvature-based yaw rate & front steering (frame-rate independent at 30/45/60 FPS)
+        val actualYawDelta = shortestAngleDelta(prevYaw, v.yawDeg)
+        val instantaneousYawRate = (actualYawDelta / safeDt).coerceIn(-tCfg.kinematicMaxYawRateDegPerSec, tCfg.kinematicMaxYawRateDegPerSec)
+        v.yawRateDegPerSec = MathUtil.damp(v.yawRateDegPerSec, instantaneousYawRate, stability.yawRateDamping, safeDt)
+        if (!inCollisionPause) {
+            val steerTargetDeg = if (abs(nextSpeed) > 0.6f) {
+                val yawRateRad = v.yawRateDegPerSec * MathUtil.DEG_TO_RAD
+                val ackermannSteerRad = atan(((wheelbase * yawRateRad) / abs(nextSpeed).coerceAtLeast(2.2f)).toDouble()).toFloat()
+                (ackermannSteerRad * MathUtil.RAD_TO_DEG * tCfg.kinematicSteerCurvatureGain)
+                    .coerceIn(-cat.maxSteerDeg * 0.85f, cat.maxSteerDeg * 0.85f)
+            } else {
+                0f
+            }
+            v.steerAngleDeg = MathUtil.damp(v.steerAngleDeg, steerTargetDeg, 9.0f, safeDt)
+            if (abs(v.steerAngleDeg) < 0.04f && abs(steerTargetDeg) < 0.04f) v.steerAngleDeg = 0f
+        }
+
+        // Update velocity vector, wheel rotation, bicycle pedals, slope pitch, and physical body roll / 2-wheel lean
         val sinY = MathUtil.sinDeg(v.yawDeg)
         val cosY = MathUtil.cosDeg(v.yawDeg)
         v.velocity = Vec3(sinY * nextSpeed, 0f, cosY * nextSpeed)
 
         val wheelCirc = (2.0 * Math.PI * cat.wheelRadius).toFloat().coerceAtLeast(0.5f)
-        v.wheelSpinDeg = (v.wheelSpinDeg + (travelDist / wheelCirc) * 360f) % 360f
+        val rawSpin = (v.wheelSpinDeg + (travelDist / wheelCirc) * 360f) % 360f
+        v.wheelSpinDeg = if (rawSpin < 0f) rawSpin + 360f else rawSpin
         if (cat.driveType == VehicleDriveType.BICYCLE && abs(nextSpeed) > 0.2f) {
-            v.pedalSpinDeg = (v.pedalSpinDeg + nextSpeed * dt * 145f) % 360f
+            val rawPedal = (v.pedalSpinDeg + nextSpeed * safeDt * 145f) % 360f
+            v.pedalSpinDeg = if (rawPedal < 0f) rawPedal + 360f else rawPedal
         }
         v.engineRpm = if (cat.hasEngine && v.engineRunning) {
             (950f + abs(nextSpeed) * 180f).coerceIn(850f, 6500f)
         } else 0f
 
-        // Terrain slope pitch alignment
-        val frontY = world.getTerrainHeight(v.position.x + sinY * cat.wheelFrontZ, v.position.z + cosY * cat.wheelFrontZ)
-        val rearY = world.getTerrainHeight(v.position.x + sinY * cat.wheelRearZ, v.position.z + cosY * cat.wheelRearZ)
-        val wheelbase = (cat.wheelFrontZ - cat.wheelRearZ).coerceAtLeast(1f)
+        // Bridge-aware terrain slope pitch alignment with rate limiting
+        val frontY = physicsSystem.sampleSupportHeight(v.position.x + sinY * cat.wheelFrontZ, v.position.z + cosY * cat.wheelFrontZ, v.position.y)
+        val rearY = physicsSystem.sampleSupportHeight(v.position.x + sinY * cat.wheelRearZ, v.position.z + cosY * cat.wheelRearZ, v.position.y)
         val targetPitch = -Math.toDegrees(atan2((frontY - rearY).toDouble(), wheelbase.toDouble())).toFloat()
-        v.pitchDeg = MathUtil.damp(v.pitchDeg, targetPitch.coerceIn(-20f, 20f), 8f, dt)
+            .coerceIn(-stability.maxPitchAngleDeg, stability.maxPitchAngleDeg)
+        v.pitchDeg = stability.stepRateLimitedAngle(
+            currentDeg = v.pitchDeg,
+            targetDeg = targetPitch,
+            dampingRatePerSec = stability.pitchDampingRatePerSec,
+            maxRateDegPerSec = stability.maxPitchRateDegPerSec,
+            minAngleDeg = -stability.maxPitchAngleDeg,
+            maxAngleDeg = stability.maxPitchAngleDeg,
+            dt = safeDt
+        )
 
+        val latAccel = nextSpeed * (v.yawRateDegPerSec * MathUtil.DEG_TO_RAD)
         if (cat.isTwoWheeler) {
-            val lean = -(v.steerAngleDeg / cat.maxSteerDeg) * 22f * (abs(nextSpeed) / 12f).coerceIn(0f, 1f)
-            v.leanDeg = MathUtil.damp(v.leanDeg, lean, 7f, dt)
+            val speedBlend = ((abs(nextSpeed) - 0.6f) / 3.0f).coerceIn(0f, 1f)
+            val eqLean = -Math.toDegrees(atan((latAccel / 9.81f).toDouble())).toFloat() * speedBlend
+            v.leanDeg = stability.stepRateLimitedAngle(
+                currentDeg = v.leanDeg,
+                targetDeg = eqLean,
+                dampingRatePerSec = stability.rollDampingRatePerSec,
+                maxRateDegPerSec = stability.maxRollRateDegPerSec,
+                minAngleDeg = -stability.maxRollAngleDeg,
+                maxAngleDeg = stability.maxRollAngleDeg,
+                dt = safeDt
+            )
             v.rollDeg = v.leanDeg
         } else {
-            v.rollDeg = MathUtil.damp(v.rollDeg, 0f, 6f, dt)
+            val cornerRoll = (latAccel * stability.cornerRollLatAccelGain)
+                .coerceIn(-stability.maxCornerRollDeg, stability.maxCornerRollDeg)
+            v.rollDeg = stability.stepRateLimitedAngle(
+                currentDeg = v.rollDeg,
+                targetDeg = cornerRoll,
+                dampingRatePerSec = stability.rollDampingRatePerSec,
+                maxRateDegPerSec = stability.maxRollRateDegPerSec,
+                minAngleDeg = -stability.maxRollAngleDeg,
+                maxAngleDeg = stability.maxRollAngleDeg,
+                dt = safeDt
+            )
             v.leanDeg = 0f
+        }
+        for (c in 0 until 4) {
+            v.wheelCompression[c] = MathUtil.damp(v.wheelCompression[c], 0f, stability.wheelCompressionDamping, safeDt)
         }
 
         // Exact 2D SAT OBB separation & impact resolution against player, parked, and other traffic vehicles
@@ -333,7 +440,8 @@ class TrafficVehicleController(
         }
 
         if (separatedAny) {
-            val ny = world.getTerrainHeight(v.position.x, v.position.z)
+            entity.collisionGraceTimerSec = max(entity.collisionGraceTimerSec, tCfg.postCollisionGraceSec)
+            val ny = physicsSystem.sampleSupportHeight(v.position.x, v.position.z, v.position.y)
             v.position = Vec3(v.position.x, ny, v.position.z)
             if (!entity.inIntersectionTurn) {
                 updateLaneProgressFromWorldPosition(entity)
@@ -349,6 +457,7 @@ class TrafficVehicleController(
                 damageAlreadyApplied = true
             )
         }
+        v.updateRenderPose(safeDt)
         return impactSpeed
     }
 
@@ -369,6 +478,9 @@ class TrafficVehicleController(
                 entity.intersectionNodeId = null
                 entity.turnProgress = 0f
                 entity.pendingNextLaneId = null
+                val v = entity.vehicle
+                v.lateralSpeedMps = 0f
+                v.yawRateDegPerSec *= 0.35f
                 if (nextId != null && laneManager.getLane(nextId) != null) {
                     entity.currentLaneId = nextId
                     entity.laneProgressMeters = 0.5f
@@ -548,6 +660,7 @@ class TrafficVehicleController(
             }
             NpcDriverPhase.SEATED_DRIVING, NpcDriverPhase.NONE -> Unit
         }
+        v.updateRenderPose(dt)
     }
 
     private fun updateLaneProgressFromWorldPosition(entity: TrafficVehicleEntity) {
@@ -560,14 +673,28 @@ class TrafficVehicleController(
     fun syncSeatedDriverTransform(entity: TrafficVehicleEntity) {
         val v = entity.vehicle
         val seat = v.category.seatOffset
-        val sinY = MathUtil.sinDeg(v.yawDeg)
-        val cosY = MathUtil.cosDeg(v.yawDeg)
+        val pos = if (v.renderPoseInitialized) v.renderPosition else v.position
+        val yaw = if (v.renderPoseInitialized) v.renderYawDeg else v.yawDeg
+        val sinY = MathUtil.sinDeg(yaw)
+        val cosY = MathUtil.cosDeg(yaw)
         entity.driverWorldPos = Vec3(
-            v.position.x + sinY * seat.z + cosY * seat.x,
-            v.position.y + seat.y,
-            v.position.z + cosY * seat.z - sinY * seat.x
+            pos.x + sinY * seat.z + cosY * seat.x,
+            pos.y + seat.y,
+            pos.z + cosY * seat.z - sinY * seat.x
         )
-        entity.driverYawDeg = v.yawDeg
+        entity.driverYawDeg = yaw
+    }
+
+    private fun stepRateLimitedYaw(
+        current: Float,
+        target: Float,
+        rate: Float,
+        maxYawRateDegPerSec: Float,
+        dt: Float
+    ): Float {
+        val damped = dampAngleDeg(current, target, rate, dt)
+        val step = shortestAngleDelta(current, damped).coerceIn(-maxYawRateDegPerSec * dt, maxYawRateDegPerSec * dt)
+        return MathUtil.normalizeAngleDeg(current + step)
     }
 
     private fun dampAngleDeg(current: Float, target: Float, rate: Float, dt: Float): Float {

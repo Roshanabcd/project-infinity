@@ -2,6 +2,7 @@ package com.example.game.vehicle
 
 import com.example.game.math.AABB
 import com.example.game.math.Vec3
+import com.example.game.physics.VehicleEnvironmentCollisionSolver
 import com.example.game.world.WorldManager
 import kotlin.math.abs
 
@@ -29,7 +30,7 @@ class VehicleSpawnManager {
         val specs = listOf(
             // === 1. SUNSET DISTRICT (Near initial player spawn at (10.4, 18) + Sunset Parking & Park) ===
             SpawnSpec("veh_sunset_spawn_gt", VehicleCategory.SPORTS_CAR, 5.2f, 16.5f, 180f, VehiclePaintColor.CRIMSON_RED),
-            SpawnSpec("veh_sunset_spawn_moto", VehicleCategory.MOTORCYCLE, 13.8f, 13.5f, 210f, VehiclePaintColor.SOLAR_YELLOW),
+            SpawnSpec("veh_sunset_spawn_moto", VehicleCategory.MOTORCYCLE, 15.2f, 14.8f, 180f, VehiclePaintColor.SOLAR_YELLOW),
             SpawnSpec("veh_sunset_spawn_bike", VehicleCategory.BICYCLE, 14.5f, 21.5f, 180f, VehiclePaintColor.TEAL_MINT),
             SpawnSpec("veh_sunset_market_suv", VehicleCategory.SUV, 38f, 44f, 0f, VehiclePaintColor.FOREST_EMERALD),
             SpawnSpec("veh_sunset_market_hatch", VehicleCategory.COMPACT_HATCHBACK, 45f, 44f, 0f, VehiclePaintColor.COBALT_BLUE),
@@ -85,10 +86,10 @@ class VehicleSpawnManager {
         )
 
         val placed = ArrayList<VehicleInstance>(specs.size)
-        val scratch = ArrayList<AABB>(32)
+        val envSolver = VehicleEnvironmentCollisionSolver()
 
         for (s in specs) {
-            val safe = findSafeVehicleSpawn(world, s.x, s.z, s.category, placed, scratch)
+            val safe = findSafeVehicleSpawn(world, s.id, s.x, s.z, s.yawDeg, s.category, placed, envSolver)
             val district = world.getDistrictAt(safe.x, safe.z)
             val appearance = VehicleAppearance(paintColor = s.paint ?: s.category.defaultPaint)
             placed.add(
@@ -107,25 +108,27 @@ class VehicleSpawnManager {
 
     private fun findSafeVehicleSpawn(
         world: WorldManager,
+        vehicleId: String,
         targetX: Float,
         targetZ: Float,
+        yawDeg: Float,
         category: VehicleCategory,
         existing: List<VehicleInstance>,
-        scratch: MutableList<AABB>
+        envSolver: VehicleEnvironmentCollisionSolver
     ): Vec3 {
-        val radius = maxOf(category.halfWidth, category.halfLength) * 0.92f
+        val radius = maxOf(category.halfWidth, category.halfLength) * 0.96f
         val baseCandidate = Vec3(targetX, 0f, targetZ)
-        if (isVehicleSpotClear(world, targetX, targetZ, radius, existing, scratch)) {
+        if (isVehicleSpotClear(world, vehicleId, targetX, targetZ, yawDeg, category, radius, existing, envSolver)) {
             return Vec3(targetX, sampleExactGroundY(world, targetX, targetZ), targetZ)
         }
-        // Fallback: spiral outward in 2.5m rings via WorldManager + vehicle spacing check
+        // Fallback: spiral outward in 2.5m rings via exact OBB-vs-AABB + vehicle spacing check
         for (ring in 1..16) {
             val dist = ring * 2.5f
             for (k in 0 until 12) {
                 val a = (2.0 * Math.PI * k / 12.0).toFloat()
                 val tx = (targetX + kotlin.math.cos(a) * dist).coerceIn(-WorldManager.WORLD_HALF_EXTENT + 4f, WorldManager.WORLD_HALF_EXTENT - 4f)
                 val tz = (targetZ + kotlin.math.sin(a) * dist).coerceIn(-WorldManager.WORLD_HALF_EXTENT + 4f, WorldManager.WORLD_HALF_EXTENT - 4f)
-                if (isVehicleSpotClear(world, tx, tz, radius, existing, scratch)) {
+                if (isVehicleSpotClear(world, vehicleId, tx, tz, yawDeg, category, radius, existing, envSolver)) {
                     return Vec3(tx, sampleExactGroundY(world, tx, tz), tz)
                 }
             }
@@ -136,24 +139,28 @@ class VehicleSpawnManager {
 
     private fun isVehicleSpotClear(
         world: WorldManager,
+        vehicleId: String,
         x: Float,
         z: Float,
+        yawDeg: Float,
+        category: VehicleCategory,
         radius: Float,
         existing: List<VehicleInstance>,
-        scratch: MutableList<AABB>
+        envSolver: VehicleEnvironmentCollisionSolver
     ): Boolean {
         val y = sampleExactGroundY(world, x, z)
         if (world.terrain.isDeepWaterBlocked(x, z, y)) return false
-        world.spatialGrid.querySolidNearby(x, z, radius + 1.5f, scratch)
-        for (i in scratch.indices) {
-            val box = scratch[i]
-            if (box.maxY <= y + 0.35f || box.minY >= y + 2.4f) continue
-            val cx = x.coerceIn(box.minX, box.maxX)
-            val cz = z.coerceIn(box.minZ, box.maxZ)
-            val dx = x - cx
-            val dz = z - cz
-            if (dx * dx + dz * dz < (radius + 0.25f) * (radius + 0.25f)) return false
-        }
+        val pen = envSolver.maxPenetrationIntoSolidWorld(
+            vehicleId = vehicleId,
+            category = category,
+            x = x,
+            y = y,
+            z = z,
+            yawDeg = yawDeg,
+            spatialGrid = world.spatialGrid,
+            extraPaddingMeters = 0.20f
+        )
+        if (pen > 0f) return false
         for (i in existing.indices) {
             val other = existing[i]
             val dx = x - other.position.x

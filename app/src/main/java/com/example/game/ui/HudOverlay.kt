@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -70,6 +72,7 @@ import com.example.game.core.HudTelemetry
 import com.example.game.engine.PerformanceSnapshot
 import com.example.game.input.InputManager
 import com.example.game.math.Vec3
+import com.example.game.npc.NpcConversationMode
 import com.example.game.npc.NpcDiagnosticsSnapshot
 import com.example.game.npc.NpcDialogueSession
 import com.example.game.npc.NpcInteractionPrompt
@@ -127,6 +130,12 @@ fun HudOverlay(
     onGreetNpc: () -> Unit = {},
     onAskNpcDirections: () -> Unit = {},
     onCloseNpcDialogue: () -> Unit = {},
+    onSetNpcConversationMode: (NpcConversationMode) -> Unit = {},
+    onReplayNpcVoice: () -> Unit = {},
+    onStopNpcVoice: () -> Unit = {},
+    onRequestNpcMicListening: () -> Unit = {},
+    onCancelNpcMicListening: () -> Unit = {},
+    onToggleNpcAutoTurn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     LaunchedEffect(statusBanner) {
@@ -271,14 +280,15 @@ fun HudOverlay(
                 if (wp != null && wpDist != null && wpRel != null) {
                     Row(
                         modifier = Modifier
+                            .widthIn(max = 228.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .background(ObsidianBg.copy(alpha = 0.86f))
                             .border(1.dp, ElectricCyan.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
                             .clickable(onClick = onOpenWorldMap)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("hud_waypoint_pill"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Navigation,
@@ -292,12 +302,16 @@ fun HudOverlay(
                             text = wp.label.uppercase(),
                             style = MaterialTheme.typography.labelMedium,
                             color = TextPrimary,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Text(
                             text = "${wpDist.toInt()}m",
                             style = MaterialTheme.typography.labelLarge,
-                            color = SolarAmber
+                            color = SolarAmber,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -453,6 +467,12 @@ fun HudOverlay(
                     session = npcDialogueSession,
                     onSelectOption = onSelectNpcDialogueOption,
                     onClose = onCloseNpcDialogue,
+                    onSetConversationMode = onSetNpcConversationMode,
+                    onReplayVoice = onReplayNpcVoice,
+                    onStopVoice = onStopNpcVoice,
+                    onRequestMicListening = onRequestNpcMicListening,
+                    onCancelMicListening = onCancelNpcMicListening,
+                    onToggleAutoTurn = onToggleNpcAutoTurn,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 10.dp)
@@ -466,43 +486,25 @@ fun HudOverlay(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (npcInteractionPrompt != null) {
+                        // Phase 3.3.5-A: Compact message icon only (no NPC name, occupation, or relationship on HUD)
                         val talkCd = stringResource(R.string.cd_talk_npc)
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .height(50.dp)
-                                .clip(RoundedCornerShape(25.dp))
+                                .size(52.dp)
+                                .clip(CircleShape)
                                 .background(ObsidianBg.copy(alpha = 0.90f))
-                                .border(1.8.dp, ElectricCyan, RoundedCornerShape(25.dp))
+                                .border(1.8.dp, ElectricCyan, CircleShape)
                                 .clickable(onClick = onInteractNpc)
-                                .padding(horizontal = 16.dp)
                                 .semantics { contentDescription = talkCd }
                                 .testTag("npc_interact_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.ChatBubbleOutline, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(19.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = "TALK · ${npcInteractionPrompt.npcName.uppercase()}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextPrimary
-                                )
-                                val subtitle = buildString {
-                                    if (npcInteractionPrompt.isImportantNpc) {
-                                        append("LOCAL · ")
-                                    }
-                                    append(npcInteractionPrompt.occupation)
-                                    if (npcInteractionPrompt.recognizedPlayer) {
-                                        append(" · ")
-                                        append(npcInteractionPrompt.relationshipTier.displayLabel)
-                                    }
-                                }
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (npcInteractionPrompt.isImportantNpc) SolarAmber else TextSecondary
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.ChatBubbleOutline,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                     }
 

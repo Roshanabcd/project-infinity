@@ -37,12 +37,14 @@ class NpcInteractionSystem(
     private var currentTurnIndex: Int = 0
     private var currentRapportDelta: Int = 0
     private var closingElapsedSec: Float = 0f
+    private var closingPostSpeechSec: Float = 0f
 
     fun update(
         pool: List<NpcInstance>,
         playerPos: Vec3,
         playerInVehicle: Boolean,
-        dt: Float = 0f
+        dt: Float = 0f,
+        isVoiceActivelySpeaking: Boolean = false
     ) {
         if (playerInVehicle) {
             endInteraction(pool)
@@ -66,7 +68,18 @@ class NpcInteractionSystem(
                     endInteraction(pool)
                 } else if (session.isClosing && dt > 0f) {
                     closingElapsedSec += dt
-                    if (closingElapsedSec >= CLOSING_AUTO_DISMISS_SEC) {
+                    if (isVoiceActivelySpeaking) {
+                        closingPostSpeechSec = 0f
+                    } else {
+                        closingPostSpeechSec += dt
+                    }
+                    val speechHoldActive = isVoiceActivelySpeaking &&
+                        closingElapsedSec < NpcVoiceDialogueSpec.MAX_CLOSING_SPEECH_HOLD_SEC
+                    val readyToDismiss = !speechHoldActive &&
+                        closingElapsedSec >= CLOSING_AUTO_DISMISS_SEC &&
+                        closingPostSpeechSec >= NpcVoiceDialogueSpec.CLOSING_SPEECH_GRACE_SEC
+                    val exceededSafetyCap = closingElapsedSec >= NpcVoiceDialogueSpec.MAX_CLOSING_SPEECH_HOLD_SEC
+                    if (readyToDismiss || exceededSafetyCap) {
                         endInteraction(pool)
                     } else {
                         currentPrompt = null
@@ -131,6 +144,7 @@ class NpcInteractionSystem(
         currentTurnIndex = 0
         currentRapportDelta = 0
         closingElapsedSec = 0f
+        closingPostSpeechSec = 0f
 
         val ctx = buildContext(npc, playerPos, pausedSnap, memorySnapshot = preOpenMemory)
         val turn = dialogueEngine.startConversation(ctx)
@@ -184,7 +198,8 @@ class NpcInteractionSystem(
     fun selectOption(
         pool: List<NpcInstance>,
         playerPos: Vec3,
-        optionId: String
+        optionId: String,
+        spokenTranscriptOverride: String? = null
     ): NpcDialogueSession? {
         val cur = activeSession ?: return null
         val npc = pool.firstOrNull { it.active && it.npcId == cur.npcId } ?: run {
@@ -202,18 +217,25 @@ class NpcInteractionSystem(
         val pausedSnap = npc.pausedActivitySnapshot ?: npc.pauseActivityForConversation()
         val districtName = world.getPrimaryDistrictAt(npc.x, npc.z).displayName
 
-        // Apply apology memory shift BEFORE evaluating apology reply so the NPC's answer reflects actual forgiveness
-        val preEvalMemory = if (option.id == NpcDialogueEngine.OPTION_APOLOGIZE ||
+        // Apply apology/reassurance memory shifts BEFORE evaluating the NPC's reply so it reflects actual relief/forgiveness
+        val isApologyChoice = option.id == NpcDialogueEngine.OPTION_APOLOGIZE ||
             option.nextNodeId == NpcDialogueEngine.NODE_APOLOGY
-        ) {
-            memoryManager.recordInteraction(
+        val isReassureChoice = option.id == NpcDialogueEngine.OPTION_REASSURE ||
+            option.nextNodeId == NpcDialogueEngine.NODE_REASSURE
+        val preEvalMemory = when {
+            isApologyChoice -> memoryManager.recordInteraction(
                 identity = npc.identity,
                 eventType = NpcMemoryEventType.APOLOGY_ACCEPTED,
                 districtName = districtName,
                 intensity = 1.0f
             )
-        } else {
-            memoryManager.getSnapshot(npc.identity)
+            isReassureChoice -> memoryManager.recordInteraction(
+                identity = npc.identity,
+                eventType = NpcMemoryEventType.REASSURED_CALM,
+                districtName = districtName,
+                intensity = 1.0f
+            )
+            else -> memoryManager.getSnapshot(npc.identity)
         }
 
         val ctx = buildContext(
@@ -230,9 +252,7 @@ class NpcInteractionSystem(
         npc.interactionGesture = turn.gesture
         npc.interactionTimerSec = 0f
 
-        val postChoiceMemory = if (option.id == NpcDialogueEngine.OPTION_APOLOGIZE ||
-            option.nextNodeId == NpcDialogueEngine.NODE_APOLOGY
-        ) {
+        val postChoiceMemory = if (isApologyChoice || isReassureChoice) {
             preEvalMemory
         } else {
             val eventType = mapChoiceToMemoryEvent(option, turn)
@@ -258,12 +278,13 @@ class NpcInteractionSystem(
         )
         if (turn.isClosing) {
             closingElapsedSec = 0f
+            closingPostSpeechSec = 0f
         }
 
         val updated = toSession(
             npc = npc,
             turn = turn,
-            lastPlayerChoiceLabel = option.label,
+            lastPlayerChoiceLabel = spokenTranscriptOverride?.takeIf { it.isNotBlank() } ?: option.label,
             pausedSnap = pausedSnap,
             memorySnapshot = postChoiceMemory,
             recognizedOnOpen = cur.recognizedPlayer || postChoiceMemory.recognizedPlayer
@@ -353,6 +374,42 @@ class NpcInteractionSystem(
         currentTurnIndex = 0
         currentRapportDelta = 0
         closingElapsedSec = 0f
+        closingPostSpeechSec = 0f
+    }
+
+    /**
+     * Synchronizes live offline voice playback and microphone turn-taking state into [activeSession].
+     */
+    fun syncVoiceState(
+        voiceState: NpcSpeechPlaybackState,
+        micState: NpcVoiceConversationState? = null
+    ): NpcDialogueSession? {
+        val cur = activeSession ?: return null
+        val isMatchingNpc = voiceState.activeNpcId == cur.npcId
+        val updated = cur.copy(
+            conversationMode = voiceState.conversationMode,
+            isNpcSpeaking = isMatchingNpc && voiceState.isSpeaking,
+            speechProgress = if (isMatchingNpc) voiceState.speechProgress else 0f,
+            voiceBackendLabel = voiceState.backendLabel,
+            voiceTimbreLabel = voiceState.voiceTimbreLabel.ifEmpty { cur.voiceTimbreLabel },
+            conversationTurnState = micState?.turnState ?: cur.conversationTurnState,
+            isMicListening = micState?.isMicListening ?: cur.isMicListening,
+            isMicAuthorizedForSession = micState?.isMicAuthorizedForSession ?: cur.isMicAuthorizedForSession,
+            hasMicPermission = micState?.hasMicPermission ?: cur.hasMicPermission,
+            offlineSpeechAvailable = micState?.offlineSpeechAvailable ?: cur.offlineSpeechAvailable,
+            speechBackendLabel = micState?.speechBackendLabel ?: cur.speechBackendLabel,
+            autoTurnEnabled = micState?.autoTurnEnabled ?: cur.autoTurnEnabled,
+            micLevelRms = micState?.micLevelRms ?: cur.micLevelRms,
+            echoGuardActive = (micState?.echoGuardRemainingSec ?: 0f) > 0f,
+            partialTranscript = micState?.partialTranscript ?: cur.partialTranscript,
+            lastSpokenTranscript = micState?.lastRecognizedTranscript ?: cur.lastSpokenTranscript,
+            clarificationPrompt = micState?.clarificationPrompt ?: cur.clarificationPrompt,
+            micFallbackReason = micState?.fallbackReason ?: cur.micFallbackReason
+        )
+        if (updated != cur) {
+            activeSession = updated
+        }
+        return updated
     }
 
     private fun mapChoiceToMemoryEvent(
@@ -361,6 +418,8 @@ class NpcInteractionSystem(
     ): NpcMemoryEventType? = when {
         turn.isClosing && turn.mood == DialogueMood.IMPATIENT -> NpcMemoryEventType.IMPATIENT_CUTOFF
         turn.rapportDeltaChange < 0 -> NpcMemoryEventType.BRUSQUE_FRICTION
+        option.id == NpcDialogueEngine.OPTION_ASSISTANCE || turn.nodeId == NpcDialogueEngine.NODE_ASSISTANCE ->
+            NpcMemoryEventType.ACCEPTED_ASSISTANCE
         option.category == DialogueTopicCategory.INTRODUCTION -> NpcMemoryEventType.SHARED_INTRODUCTION
         option.category == DialogueTopicCategory.OCCUPATION -> NpcMemoryEventType.DISCUSSED_WORK
         option.category == DialogueTopicCategory.DISTRICT -> NpcMemoryEventType.DISCUSSED_DISTRICT
@@ -436,7 +495,11 @@ class NpcInteractionSystem(
             trustScore = metrics.trust.toInt(),
             respectScore = metrics.respect.toInt(),
             hostilityScore = metrics.hostility.toInt(),
-            memoryCue = if (recognizedOnOpen) memorySnapshot.memoryCueLabel() else ""
+            fearScore = metrics.fear.toInt(),
+            socialStanceLabel = memorySnapshot.socialStance.displayLabel,
+            assistanceAvailable = memorySnapshot.canOfferAssistance,
+            memoryCue = if (recognizedOnOpen) memorySnapshot.memoryCueLabel() else "",
+            voiceTimbreLabel = NpcVoiceDialogueSpec.deriveVoiceProfile(id).timbreLabel
         )
     }
 

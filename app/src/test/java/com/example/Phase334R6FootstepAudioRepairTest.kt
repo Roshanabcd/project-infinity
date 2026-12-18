@@ -531,8 +531,8 @@ class Phase334R6FootstepAudioRepairTest {
     @Test
     fun portableSpecParityVehicleAudioPreservationEndToEndWalkJumpLandAndBuildRevision() {
         // 1. Build revision (forward-compatible across Phase 3.3.4-R6+)
-        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4-R"))
-        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3.4-R"))
+        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3."))
+        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3."))
         assertTrue(BuildConfig.VERSION_CODE >= 19)
 
         // 2. Portable JSON & Markdown spec 1:1 parity

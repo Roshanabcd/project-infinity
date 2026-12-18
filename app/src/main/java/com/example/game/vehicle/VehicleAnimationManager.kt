@@ -116,8 +116,10 @@ class VehicleAnimationManager {
         fxAccumulator = 0f
 
         val cat = activeVehicle.category
-        val sinY = MathUtil.sinDeg(activeVehicle.yawDeg)
-        val cosY = MathUtil.cosDeg(activeVehicle.yawDeg)
+        val renderPos = if (activeVehicle.renderPoseInitialized) activeVehicle.renderPosition else activeVehicle.position
+        val renderYaw = if (activeVehicle.renderPoseInitialized) activeVehicle.renderYawDeg else activeVehicle.yawDeg
+        val sinY = MathUtil.sinDeg(renderYaw)
+        val cosY = MathUtil.cosDeg(renderYaw)
         val leftX = cosY
         val leftZ = -sinY
 
@@ -127,9 +129,9 @@ class VehicleAnimationManager {
             val exLocalX = if (cat.isTwoWheeler) -0.18f else -cat.halfWidth * 0.45f
             spawnParticle(
                 type = VehicleParticleType.EXHAUST,
-                x = activeVehicle.position.x + sinY * exLocalZ + leftX * exLocalX,
-                y = activeVehicle.position.y + 0.30f,
-                z = activeVehicle.position.z + cosY * exLocalZ + leftZ * exLocalX,
+                x = renderPos.x + sinY * exLocalZ + leftX * exLocalX,
+                y = renderPos.y + 0.30f,
+                z = renderPos.z + cosY * exLocalZ + leftZ * exLocalX,
                 vx = -sinY * (1.2f + activeVehicle.throttleInput * 2.2f),
                 vy = 0.45f,
                 vz = -cosY * (1.2f + activeVehicle.throttleInput * 2.2f),
@@ -145,9 +147,9 @@ class VehicleAnimationManager {
             val sideOffset = if (cat.isTwoWheeler) 0f else cat.wheelTrackHalf
             spawnParticle(
                 type = VehicleParticleType.TIRE_SKID_SMOKE,
-                x = activeVehicle.position.x + sinY * rearZ + leftX * sideOffset,
-                y = activeVehicle.position.y + 0.14f,
-                z = activeVehicle.position.z + cosY * rearZ + leftZ * sideOffset,
+                x = renderPos.x + sinY * rearZ + leftX * sideOffset,
+                y = renderPos.y + 0.14f,
+                z = renderPos.z + cosY * rearZ + leftZ * sideOffset,
                 vx = -sinY * 0.5f,
                 vy = 0.65f,
                 vz = -cosY * 0.5f,
@@ -158,9 +160,9 @@ class VehicleAnimationManager {
             if (!cat.isTwoWheeler) {
                 spawnParticle(
                     type = VehicleParticleType.TIRE_SKID_SMOKE,
-                    x = activeVehicle.position.x + sinY * rearZ - leftX * sideOffset,
-                    y = activeVehicle.position.y + 0.14f,
-                    z = activeVehicle.position.z + cosY * rearZ - leftZ * sideOffset,
+                    x = renderPos.x + sinY * rearZ - leftX * sideOffset,
+                    y = renderPos.y + 0.14f,
+                    z = renderPos.z + cosY * rearZ - leftZ * sideOffset,
                     vx = -sinY * 0.5f,
                     vy = 0.65f,
                     vz = -cosY * 0.5f,
@@ -180,9 +182,9 @@ class VehicleAnimationManager {
             val isSand = activeVehicle.surfaceTypeName == "SAND"
             spawnParticle(
                 type = VehicleParticleType.DIRT_DUST,
-                x = activeVehicle.position.x + sinY * rearZ,
-                y = activeVehicle.position.y + 0.20f,
-                z = activeVehicle.position.z + cosY * rearZ,
+                x = renderPos.x + sinY * rearZ,
+                y = renderPos.y + 0.20f,
+                z = renderPos.z + cosY * rearZ,
                 vx = -sinY * 1.0f,
                 vy = 0.70f,
                 vz = -cosY * 1.0f,
@@ -202,9 +204,9 @@ class VehicleAnimationManager {
             val dark = (1f - smokeLevel * 0.65f).coerceIn(0.18f, 0.58f)
             spawnParticle(
                 type = VehicleParticleType.ENGINE_DAMAGE_SMOKE,
-                x = activeVehicle.position.x + sinY * hoodZ,
-                y = activeVehicle.position.y + cat.heightMeters * 0.68f,
-                z = activeVehicle.position.z + cosY * hoodZ,
+                x = renderPos.x + sinY * hoodZ,
+                y = renderPos.y + cat.heightMeters * 0.68f,
+                z = renderPos.z + cosY * hoodZ,
                 vx = -sinY * 0.4f,
                 vy = 1.15f + smokeLevel * 0.55f,
                 vz = -cosY * 0.4f,
@@ -215,20 +217,30 @@ class VehicleAnimationManager {
         }
     }
 
-    fun steeringWheelAngleDeg(vehicle: VehicleInstance): Float =
-        if (vehicle.category.isTwoWheeler) {
-            vehicle.steerAngleDeg * 0.95f
+    fun steeringWheelAngleDeg(vehicle: VehicleInstance): Float {
+        val renderCfg = VehicleStabilitySpec.DEFAULT.render
+        val rawSteer = if (vehicle.renderPoseInitialized) vehicle.renderSteerAngleDeg else vehicle.steerAngleDeg
+        val safeSteer = if (rawSteer.isFinite()) rawSteer else 0f
+        return if (vehicle.category.isTwoWheeler) {
+            (safeSteer * 0.95f).coerceIn(-renderCfg.maxHandlebarVisualDeg, renderCfg.maxHandlebarVisualDeg)
         } else {
-            vehicle.steerAngleDeg * 5.2f
+            (safeSteer * 5.2f).coerceIn(-renderCfg.maxSteeringWheelVisualDeg, renderCfg.maxSteeringWheelVisualDeg)
         }
+    }
 
     fun computeSeatedDriverTransform(
         vehicle: VehicleInstance,
         cameraMode: VehicleCameraMode
     ): SeatedDriverTransform {
         val cat = vehicle.category
-        val sinY = MathUtil.sinDeg(vehicle.yawDeg)
-        val cosY = MathUtil.cosDeg(vehicle.yawDeg)
+        val pos = if (vehicle.renderPoseInitialized) vehicle.renderPosition else vehicle.position
+        val yawDeg = if (vehicle.renderPoseInitialized) vehicle.renderYawDeg else vehicle.yawDeg
+        val pitchDeg = if (vehicle.renderPoseInitialized) vehicle.renderPitchDeg else vehicle.pitchDeg
+        val rollDeg = if (vehicle.renderPoseInitialized) vehicle.renderRollDeg else vehicle.rollDeg
+        val leanDeg = if (vehicle.renderPoseInitialized) vehicle.renderLeanDeg else vehicle.leanDeg
+
+        val sinY = MathUtil.sinDeg(yawDeg)
+        val cosY = MathUtil.cosDeg(yawDeg)
         val leftX = cosY
         val leftZ = -sinY
 
@@ -244,17 +256,17 @@ class VehicleAnimationManager {
         }
 
         // Slight inward shift for 2-wheel lean so rider stays centered over saddle
-        val leanShift = if (cat.isTwoWheeler) MathUtil.sinDeg(vehicle.leanDeg) * 0.35f else 0f
-        val worldX = vehicle.position.x + sinY * sz + leftX * (sx - leanShift)
-        val worldY = vehicle.position.y + seatedLocalY
-        val worldZ = vehicle.position.z + cosY * sz + leftZ * (sx - leanShift)
+        val leanShift = if (cat.isTwoWheeler) MathUtil.sinDeg(leanDeg) * 0.35f else 0f
+        val worldX = pos.x + sinY * sz + leftX * (sx - leanShift)
+        val worldY = pos.y + seatedLocalY
+        val worldZ = pos.z + cosY * sz + leftZ * (sx - leanShift)
 
         val hideCockpit = cameraMode == VehicleCameraMode.COCKPIT || cameraMode == VehicleCameraMode.HOOD
         return SeatedDriverTransform(
             position = Vec3(worldX, worldY, worldZ),
-            yawDeg = vehicle.yawDeg,
-            pitchDeg = vehicle.pitchDeg,
-            rollDeg = if (cat.isTwoWheeler) vehicle.leanDeg else vehicle.rollDeg * 0.5f,
+            yawDeg = yawDeg,
+            pitchDeg = pitchDeg,
+            rollDeg = if (cat.isTwoWheeler) leanDeg else rollDeg * 0.5f,
             hideForCockpit = hideCockpit
         )
     }

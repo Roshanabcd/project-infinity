@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.hardware.Sensor
@@ -10,8 +11,10 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -23,6 +26,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.npc.MicStartRequestResult
 import com.example.game.core.GameManager
 import com.example.game.core.GameScreen
 import com.example.game.engine.DeviceHardwareProfile
@@ -60,7 +64,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         gameManager = GameManager(
             storageDir = filesDir,
             androidAssets = assets,
-            hardwareProfile = hwProfile
+            hardwareProfile = hwProfile,
+            appContext = applicationContext
         )
         gameManager.crashDiagnostics.installUncaughtExceptionHandler()
 
@@ -414,6 +419,12 @@ fun ProjectInfinityApp(
         onTiltSteeringActiveChanged(tiltActive)
     }
 
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        gameManager.onNpcMicPermissionResult(granted)
+    }
+
     val minimapRadiusMeters = when (minimapZoomIdx) {
         0 -> 90f
         1 -> 150f
@@ -494,7 +505,18 @@ fun ProjectInfinityApp(
                         onSelectNpcDialogueOption = { optionId -> gameManager.selectNpcDialogueOption(optionId) },
                         onGreetNpc = { gameManager.greetActiveNpc() },
                         onAskNpcDirections = { gameManager.askNpcForDirections() },
-                        onCloseNpcDialogue = { gameManager.endNpcInteraction() }
+                        onCloseNpcDialogue = { gameManager.endNpcInteraction() },
+                        onSetNpcConversationMode = { mode -> gameManager.setNpcConversationMode(mode) },
+                        onReplayNpcVoice = { gameManager.replayNpcDialogueVoice() },
+                        onStopNpcVoice = { gameManager.stopNpcDialogueVoice() },
+                        onRequestNpcMicListening = {
+                            val result = gameManager.requestNpcVoiceListening()
+                            if (result == MicStartRequestResult.NEEDS_PERMISSION) {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        onCancelNpcMicListening = { gameManager.cancelNpcVoiceListening() },
+                        onToggleNpcAutoTurn = { gameManager.toggleNpcAutoTurnListening() }
                     )
                 }
             }

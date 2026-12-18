@@ -564,7 +564,7 @@ class Phase334R1VehicleCollisionRepairTest {
 
     @Test
     fun meshOptimizerAssetsOfflineIntegrityAndBuildRevisionPreserved() {
-        assertTrue("Build revision must remain in PHASE-3.3.4 line", BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4"))
+        assertTrue("Build revision must remain in PHASE-3.3+ line", BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3."))
         assertTrue("Version code must be >= 14", BuildConfig.VERSION_CODE >= 14)
 
         // Verify Phase 3.3.4-O1 fountain and Phase 3.3.4-O2 optimized sports car GLBs remain untouched

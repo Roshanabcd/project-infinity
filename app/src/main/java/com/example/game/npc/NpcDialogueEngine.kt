@@ -26,6 +26,8 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         const val NODE_DIRECTIONS_OVERVIEW = "directions_overview"
         const val NODE_DIRECTIONS_LANDMARK = "directions_landmark"
         const val NODE_APOLOGY = "apology"
+        const val NODE_ASSISTANCE = "assistance"
+        const val NODE_REASSURE = "reassure"
         const val NODE_CLOSING = "closing"
 
         const val OPTION_INTRODUCE = "opt_introduce"
@@ -37,11 +39,13 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         const val OPTION_FOLLOWUP_DIRECT = "opt_followup_direct"
         const val OPTION_FOLLOWUP_CURIOUS = "opt_followup_curious"
         const val OPTION_APOLOGIZE = "opt_apologize"
+        const val OPTION_ASSISTANCE = "opt_assistance"
+        const val OPTION_REASSURE = "opt_reassure"
         const val OPTION_GREET_AGAIN = "opt_greet_again"
         const val OPTION_FAREWELL = "opt_farewell"
         const val OPTION_DONE = "opt_done"
 
-        private const val MAX_TRACKED_NPCS = 64
+        private const val MAX_TRACKED_NPCS = NpcRelationshipSocialSpec.MAX_DIALOGUE_VARIANT_TRACKERS
     }
 
     override val providerId: String = "offline_living_city_dialogue"
@@ -100,15 +104,21 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
             recognized && memory != null && (
                 memory.tier.isNegative() ||
                     memory.hasUnresolvedIncident ||
+                    memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT ||
                     memory.tier == NpcRelationshipTier.TRUSTED_ALLY ||
                     memory.tier == NpcRelationshipTier.FRIENDLY ||
                     resident == null
                 ) -> {
-                NpcDialogueLibrary.returningRecognitionOpening(
+                val variants = NpcDialogueLibrary.returningRecognitionVariants(
                     id = id,
                     tone = tone,
                     district = context.currentDistrict,
                     memory = memory
+                )
+                pickNonRepeating(
+                    "${id.identityId}_return_${memory.socialStance.name}",
+                    context.seed + memory.conversationCount,
+                    variants
                 )
             }
             resident != null -> {
@@ -168,7 +178,8 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         val maxTurns = maxConversationTurns(personality, context.memorySnapshot)
         if (context.turnIndex >= maxTurns &&
             option.category != DialogueTopicCategory.DIRECTIONS &&
-            option.nextNodeId != NODE_APOLOGY
+            option.nextNodeId != NODE_APOLOGY &&
+            option.nextNodeId != NODE_REASSURE
         ) {
             val wrapLine = NpcDialogueLibrary.impatientWrapUpLine(id, tone)
             return DialogueTurnResult(
@@ -183,6 +194,8 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
 
         return when (option.nextNodeId) {
             NODE_APOLOGY -> buildApologyTurn(context)
+            NODE_REASSURE -> buildReassuranceTurn(context)
+            NODE_ASSISTANCE -> buildAssistanceTurn(context)
             NODE_INTRODUCE -> buildIntroduceTurn(context)
             NODE_OCCUPATION -> buildOccupationTurn(context)
             NODE_CASUAL_DISTRICT -> buildDistrictTurn(context)
@@ -202,7 +215,18 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         val distShort = context.currentDistrict.displayName
         val options = ArrayList<NpcDialogueOptionUi>(4)
 
-        if (memory != null && (memory.tier.isNegative() || memory.hasUnresolvedIncident)) {
+        if (memory != null && (memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT || memory.tier.isNegative() || memory.hasUnresolvedIncident)) {
+            if (memory.metrics.fear >= NpcRelationshipSocialSpec.FEAR_AVOIDANCE_THRESHOLD) {
+                options.add(
+                    NpcDialogueOptionUi(
+                        id = OPTION_REASSURE,
+                        label = "Easy — I'm calm, not here to scare you.",
+                        category = DialogueTopicCategory.FOLLOW_UP,
+                        tone = DialogueChoiceTone.EMPATHETIC,
+                        nextNodeId = NODE_REASSURE
+                    )
+                )
+            }
             options.add(
                 NpcDialogueOptionUi(
                     id = OPTION_APOLOGIZE,
@@ -212,16 +236,18 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
                     nextNodeId = NODE_APOLOGY
                 )
             )
-            options.add(
-                NpcDialogueOptionUi(
-                    id = OPTION_DIRECTIONS,
-                    label = "Just looking for quick directions.",
-                    category = DialogueTopicCategory.DIRECTIONS,
-                    tone = DialogueChoiceTone.DIRECT,
-                    nextNodeId = NODE_DIRECTIONS_OVERVIEW
+            if (options.size < 3) {
+                options.add(
+                    NpcDialogueOptionUi(
+                        id = OPTION_DIRECTIONS,
+                        label = "Just looking for quick directions.",
+                        category = DialogueTopicCategory.DIRECTIONS,
+                        tone = DialogueChoiceTone.DIRECT,
+                        nextNodeId = NODE_DIRECTIONS_OVERVIEW
+                    )
                 )
-            )
-            if (memory.tier != NpcRelationshipTier.HOSTILE) {
+            }
+            if (memory.tier != NpcRelationshipTier.HOSTILE && options.size < 3) {
                 options.add(
                     NpcDialogueOptionUi(
                         id = OPTION_DISTRICT,
@@ -259,15 +285,27 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
                 nextNodeId = if (alreadyIntroduced) NODE_OCCUPATION else NODE_INTRODUCE
             )
         )
-        options.add(
-            NpcDialogueOptionUi(
-                id = OPTION_DISTRICT,
-                label = if (tone == NpcInteractionTone.BLUNT) "How's $distShort today?" else "Tell me about $distShort.",
-                category = DialogueTopicCategory.DISTRICT,
-                tone = DialogueChoiceTone.CURIOUS,
-                nextNodeId = NODE_CASUAL_DISTRICT
+        if (memory?.recognizedPlayer == true && memory.canOfferAssistance) {
+            options.add(
+                NpcDialogueOptionUi(
+                    id = OPTION_ASSISTANCE,
+                    label = "Got any local tips or advice for $distShort?",
+                    category = DialogueTopicCategory.DISTRICT,
+                    tone = DialogueChoiceTone.CURIOUS,
+                    nextNodeId = NODE_ASSISTANCE
+                )
             )
-        )
+        } else {
+            options.add(
+                NpcDialogueOptionUi(
+                    id = OPTION_DISTRICT,
+                    label = if (tone == NpcInteractionTone.BLUNT) "How's $distShort today?" else "Tell me about $distShort.",
+                    category = DialogueTopicCategory.DISTRICT,
+                    tone = DialogueChoiceTone.CURIOUS,
+                    nextNodeId = NODE_CASUAL_DISTRICT
+                )
+            )
+        }
         options.add(
             NpcDialogueOptionUi(
                 id = OPTION_DIRECTIONS,
@@ -279,6 +317,96 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         )
         options.add(farewellOption(tone))
         return options
+    }
+
+    private fun buildAssistanceTurn(context: DialogueEvaluationContext): DialogueTurnResult {
+        val id = context.identity
+        val tone = id.personality.interactionTone()
+        val nearestLandmark = rankHelpfulLandmarks(context.landmarks, context.playerPosition).firstOrNull()?.name
+        val variants = NpcDialogueLibrary.localAssistanceVariants(
+            district = context.currentDistrict,
+            id = id,
+            tone = tone,
+            nearestLandmarkName = nearestLandmark
+        )
+        val line = pickNonRepeating(
+            "${id.identityId}_assist_${context.currentDistrict.name}",
+            context.seed + context.turnIndex,
+            variants
+        )
+        val options = ArrayList<NpcDialogueOptionUi>(3)
+        options.add(
+            NpcDialogueOptionUi(
+                id = OPTION_FOLLOWUP_WARM,
+                label = "That's genuinely helpful — appreciate the tip!",
+                category = DialogueTopicCategory.FOLLOW_UP,
+                tone = DialogueChoiceTone.EMPATHETIC,
+                nextNodeId = NODE_FOLLOW_UP
+            )
+        )
+        if (!context.visitedNodeIds.contains(NODE_DIRECTIONS_OVERVIEW)) {
+            options.add(
+                NpcDialogueOptionUi(
+                    id = OPTION_DIRECTIONS,
+                    label = "Could you give me landmark directions too?",
+                    category = DialogueTopicCategory.DIRECTIONS,
+                    tone = DialogueChoiceTone.DIRECT,
+                    nextNodeId = NODE_DIRECTIONS_OVERVIEW
+                )
+            )
+        }
+        options.add(farewellOption(tone))
+
+        return DialogueTurnResult(
+            nodeId = NODE_ASSISTANCE,
+            speakerLine = line,
+            mood = if (tone == NpcInteractionTone.BLUNT) DialogueMood.THOUGHTFUL else DialogueMood.WELCOMING,
+            gesture = DialogueGesture.TALK,
+            options = options,
+            referencedLandmarkName = nearestLandmark,
+            rapportDeltaChange = 1
+        )
+    }
+
+    private fun buildReassuranceTurn(context: DialogueEvaluationContext): DialogueTurnResult {
+        val id = context.identity
+        val tone = id.personality.interactionTone()
+        val mem = context.memorySnapshot ?: NpcMemorySnapshot(identityId = id.identityId)
+        val variants = NpcDialogueLibrary.reassuranceResponseVariants(id, tone, mem)
+        val line = pickNonRepeating("${id.identityId}_reassure", context.seed + context.turnIndex, variants)
+        val mood = if (mem.metrics.fear >= NpcRelationshipSocialSpec.FEAR_AVOIDANCE_THRESHOLD) {
+            DialogueMood.GUARDED
+        } else {
+            DialogueMood.THOUGHTFUL
+        }
+        val options = ArrayList<NpcDialogueOptionUi>(3)
+        options.add(
+            NpcDialogueOptionUi(
+                id = OPTION_DISTRICT,
+                label = "How's ${context.currentDistrict.displayName} feeling today?",
+                category = DialogueTopicCategory.DISTRICT,
+                tone = DialogueChoiceTone.FRIENDLY,
+                nextNodeId = NODE_CASUAL_DISTRICT
+            )
+        )
+        options.add(
+            NpcDialogueOptionUi(
+                id = OPTION_DIRECTIONS,
+                label = "Could you point me toward a nearby landmark?",
+                category = DialogueTopicCategory.DIRECTIONS,
+                tone = DialogueChoiceTone.DIRECT,
+                nextNodeId = NODE_DIRECTIONS_OVERVIEW
+            )
+        )
+        options.add(farewellOption(tone))
+        return DialogueTurnResult(
+            nodeId = NODE_REASSURE,
+            speakerLine = line,
+            mood = mood,
+            gesture = DialogueGesture.TALK,
+            options = options,
+            rapportDeltaChange = 2
+        )
     }
 
     private fun buildApologyTurn(context: DialogueEvaluationContext): DialogueTurnResult {
@@ -685,8 +813,13 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         val tone = id.personality.interactionTone()
         val resident = NpcDialogueLibrary.importantResidentProfiles[id.identityId]
         val memory = context.memorySnapshot
-        val relLine = if (memory?.recognizedPlayer == true) {
-            NpcDialogueLibrary.relationshipClosingLine(id, tone, memory)
+        val relVariants = if (memory?.recognizedPlayer == true) {
+            NpcDialogueLibrary.relationshipClosingVariants(id, tone, memory)
+        } else {
+            emptyList()
+        }
+        val relLine = if (relVariants.isNotEmpty()) {
+            pickNonRepeating("${id.identityId}_relclose_${memory?.socialStance?.name}", context.seed + context.turnIndex, relVariants)
         } else {
             null
         }
@@ -695,7 +828,9 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
             context.seed + context.turnIndex,
             NpcDialogueLibrary.closingVariants(id, tone, fromDirections)
         )
-        val hostileOrBlunt = tone == NpcInteractionTone.BLUNT || memory?.tier?.isNegative() == true
+        val hostileOrBlunt = tone == NpcInteractionTone.BLUNT ||
+            memory?.tier?.isNegative() == true ||
+            memory?.socialStance == NpcSocialStance.FEARFUL_AVOIDANT
         return DialogueTurnResult(
             nodeId = NODE_CLOSING,
             speakerLine = line,
@@ -736,6 +871,7 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         memory: NpcMemorySnapshot? = null
     ): DialogueMood {
         if (memory?.recognizedPlayer == true) {
+            if (memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT) return DialogueMood.GUARDED
             when (memory.tier) {
                 NpcRelationshipTier.HOSTILE -> return DialogueMood.BRUSQUE
                 NpcRelationshipTier.WARY -> return DialogueMood.GUARDED
@@ -758,6 +894,7 @@ class NpcDialogueEngine : DialogueGraphProvider, NpcAdvancedDialogueProvider {
         memory: NpcMemorySnapshot? = null
     ): DialogueGesture {
         if (memory?.recognizedPlayer == true) {
+            if (memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT) return DialogueGesture.LOOK_AROUND
             when (memory.tier) {
                 NpcRelationshipTier.HOSTILE -> return DialogueGesture.STAND_RELAXED
                 NpcRelationshipTier.WARY -> return DialogueGesture.LOOK_AROUND

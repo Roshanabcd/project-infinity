@@ -501,8 +501,18 @@ class VehicleToVehicleCollisionSolver(
             syncWorldVelocity(b, sanitize(newBvx, 0f), b.velocity.y, sanitize(newBvz, 0f))
 
             // 3. Bounded off-center yaw deflection from lever arm (contact - center) x impulse
-            applyAngularImpulse(a, obbA, effMassA, contactScratch.contactX, contactScratch.contactZ, impX, impZ)
-            applyAngularImpulse(b, obbB, effMassB, contactScratch.contactX, contactScratch.contactZ, -impX, -impZ)
+            // Phase 3.3.4-R8: suppress spurious spinning on gentle resting/glancing contacts (< 1.25 m/s)
+            val colStab = com.example.game.vehicle.VehicleStabilitySpec.DEFAULT.collision
+            if (closingSpeed >= colStab.minAngularImpulseClosingSpeedMps) {
+                val blend = ((closingSpeed - colStab.minAngularImpulseClosingSpeedMps) / 2.75f).coerceIn(0f, 1f)
+                val dampScale = MathUtil.lerp(colStab.angularImpulseDampingFactor, 1.0f, blend)
+                applyAngularImpulse(a, obbA, effMassA, contactScratch.contactX, contactScratch.contactZ, impX * dampScale, impZ * dampScale)
+                applyAngularImpulse(b, obbB, effMassB, contactScratch.contactX, contactScratch.contactZ, -impX * dampScale, -impZ * dampScale)
+            }
+            if (closingSpeed >= colStab.restingContactSpeedCutoffMps) {
+                a.postCollisionStabilizeTimerSec = max(a.postCollisionStabilizeTimerSec, 0.75f)
+                b.postCollisionStabilizeTimerSec = max(b.postCollisionStabilizeTimerSec, 0.75f)
+            }
 
             // 4. Wake parked vehicles cleanly when struck
             wakeIfStruck(a, b)

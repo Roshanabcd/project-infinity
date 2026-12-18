@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.core.CrashDiagnosticsSnapshot
+import com.example.game.npc.NpcConversationMode
 import com.example.game.settings.CameraShoulderOffset
 import com.example.game.settings.FrameRateLimit
 import com.example.game.settings.GameSettings
@@ -565,6 +566,43 @@ fun SettingsScreen(
                         onSelect = { tier -> onUpdateSettings { it.copy(npcShadowQuality = tier) } }
                     )
 
+                    Text(
+                        text = stringResource(R.string.settings_npc_conversation_mode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NpcConversationMode.entries.forEach { mode ->
+                            val selected = settings.npcConversationMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) ElectricCyan.copy(alpha = 0.22f) else ObsidianBg)
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) ElectricCyan else BorderSubtle,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable {
+                                        onUpdateSettings { it.copy(npcConversationMode = mode) }
+                                    }
+                                    .testTag("settings_npc_mode_${mode.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.displayLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) ElectricCyan else TextPrimary
+                                )
+                            }
+                        }
+                    }
+
                     SettingToggleRow(
                         label = stringResource(R.string.settings_npc_audio),
                         subtitle = "Soft distance-attenuated pedestrian footsteps, greetings & gentle crowd ambience",
@@ -666,6 +704,15 @@ fun SettingsScreen(
                         range = 0f..1f,
                         tag = "slider_sfx_volume",
                         onValueChange = { v -> onUpdateSettings { it.copy(sfxVolume = v) } }
+                    )
+
+                    SettingSliderRow(
+                        label = stringResource(R.string.settings_npc_voice_volume),
+                        valueLabel = "${(settings.npcVoiceVolume * 100).toInt()}%",
+                        value = settings.npcVoiceVolume,
+                        range = 0f..1f,
+                        tag = "slider_npc_voice_volume",
+                        onValueChange = { v -> onUpdateSettings { it.copy(npcVoiceVolume = v) } }
                     )
 
                     HorizontalDivider(color = BorderSubtle, modifier = Modifier.padding(vertical = 4.dp))

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "specId": "npc_voice_dialogue_v1",
+  "revision": "PHASE-3.3.5-A",
+  "offlineOnly": true,
+  "paidApisRequired": false,
+  "targetEngines": [
+    "android_infinity_engine",
+    "linux_godot4",
+    "windows_godot4"
+  ],
+  "conversationModes": [
+    {
+      "id": "VOICE",
+      "displayLabel": "Voice",
+      "spokenOutputEnabled": true,
+      "subtitlesVisible": true,
+      "isDefault": true
+    },
+    {
+      "id": "TEXT",
+      "displayLabel": "Text",
+      "spokenOutputEnabled": false,
+      "subtitlesVisible": true,
+      "isDefault": false
+    }
+  ],
+  "hudContract": {
+    "proximityPromptStyle": "COMPACT_MESSAGE_ICON",
+    "minTouchTargetDp": 48,
+    "iconButtonSizeDp": 52,
+    "showIdentityInHudPrompt": false,
+    "showRelationshipInHudPrompt": false,
+    "showIdentityAndRelationshipInDialogueOnly": true
+  },
+  "voiceBounds": {
+    "minPitch": 0.68,
+    "maxPitch": 1.48,
+    "minSpeechRate": 0.72,
+    "maxSpeechRate": 1.38,
+    "minVolume": 0.35,
+    "maxVolume": 1.00
+  },
+  "bodyVoiceBands": [
+    {
+      "bodyPreset": "MALE",
+      "basePitch": 0.88,
+      "pitchSpan": 0.14,
+      "baseRate": 0.98,
+      "formantBaseHz": 128.0
+    },
+    {
+      "bodyPreset": "FEMALE",
+      "basePitch": 1.15,
+      "pitchSpan": 0.16,
+      "baseRate": 1.01,
+      "formantBaseHz": 216.0
+    }
+  ],
+  "archetypeVoiceModifiers": [
+    { "archetype": "CASUAL_PEDESTRIAN", "pitchOffset": 0.00, "rateOffset": 0.00, "warmthBias": 0.04, "timbreLabel": "Relaxed" },
+    { "archetype": "OFFICE_WORKER", "pitchOffset": 0.02, "rateOffset": 0.04, "warmthBias": 0.00, "timbreLabel": "Crisp" },
+    { "archetype": "BUSINESS_PROFESSIONAL", "pitchOffset": -0.04, "rateOffset": 0.03, "warmthBias": -0.05, "timbreLabel": "Poised" },
+    { "archetype": "SHOP_WORKER", "pitchOffset": 0.04, "rateOffset": 0.02, "warmthBias": 0.10, "timbreLabel": "Warm" },
+    { "archetype": "TOURIST", "pitchOffset": 0.05, "rateOffset": 0.03, "warmthBias": 0.08, "timbreLabel": "Bright" },
+    { "archetype": "ATHLETE", "pitchOffset": 0.02, "rateOffset": 0.06, "warmthBias": 0.06, "timbreLabel": "Energetic" },
+    { "archetype": "CONSTRUCTION_WORKER", "pitchOffset": -0.06, "rateOffset": -0.02, "warmthBias": -0.02, "timbreLabel": "Gravelly" },
+    { "archetype": "INDUSTRIAL_WORKER", "pitchOffset": -0.07, "rateOffset": -0.03, "warmthBias": -0.06, "timbreLabel": "Gruff" },
+    { "archetype": "SECURITY_PERSONNEL", "pitchOffset": -0.06, "rateOffset": -0.01, "warmthBias": -0.04, "timbreLabel": "Authoritative" },
+    { "archetype": "MEDICAL_PERSONNEL", "pitchOffset": 0.01, "rateOffset": -0.04, "warmthBias": 0.07, "timbreLabel": "Measured" }
+  ],
+  "personalityModulation": {
+    "friendlinessPitchWeight": 0.08,
+    "confidenceVolumeWeight": 0.12,
+    "patienceRateWeight": -0.16,
+    "aggressionPitchWeight": -0.09,
+    "aggressionRateWeight": 0.07,
+    "identitySeedPitchJitter": 0.07,
+    "identitySeedRateJitter": 0.05
+  },
+  "emotionSpeechProfiles": [
+    { "emotion": "NEUTRAL", "pitchDelta": 0.00, "rateDelta": 0.00, "volumeDelta": 0.00, "pauseScale": 1.00, "contour": "STEADY" },
+    { "emotion": "HAPPINESS", "pitchDelta": 0.10, "rateDelta": 0.07, "volumeDelta": 0.06, "pauseScale": 0.90, "contour": "WARM_LIFT" },
+    { "emotion": "SADNESS", "pitchDelta": -0.11, "rateDelta": -0.14, "volumeDelta": -0.14, "pauseScale": 1.28, "contour": "SOFT_FALL" },
+    { "emotion": "ANGER", "pitchDelta": -0.08, "rateDelta": 0.12, "volumeDelta": 0.12, "pauseScale": 0.80, "contour": "SHARP_EMPHATIC" },
+    { "emotion": "FEAR", "pitchDelta": 0.15, "rateDelta": 0.15, "volumeDelta": -0.04, "pauseScale": 0.84, "contour": "TENSE_TREMOLO" },
+    { "emotion": "SURPRISE", "pitchDelta": 0.17, "rateDelta": 0.09, "volumeDelta": 0.08, "pauseScale": 0.88, "contour": "RISING_BRIGHT" }
+  ],
+  "moodSpeechAdjustments": [
+    { "mood": "WELCOMING", "pitchDelta": 0.04, "rateDelta": 0.02, "volumeDelta": 0.04 },
+    { "mood": "ENGAGED", "pitchDelta": 0.01, "rateDelta": 0.01, "volumeDelta": 0.02 },
+    { "mood": "THOUGHTFUL", "pitchDelta": -0.03, "rateDelta": -0.07, "volumeDelta": -0.05 },
+    { "mood": "IMPATIENT", "pitchDelta": -0.02, "rateDelta": 0.10, "volumeDelta": 0.05 },
+    { "mood": "GUARDED", "pitchDelta": -0.04, "rateDelta": -0.04, "volumeDelta": -0.07 },
+    { "mood": "BRUSQUE", "pitchDelta": -0.06, "rateDelta": 0.08, "volumeDelta": 0.06 },
+    { "mood": "FAREWELL", "pitchDelta": 0.02, "rateDelta": -0.03, "volumeDelta": -0.02 }
+  ],
+  "importantResidentVoicePresets": [
+    { "identityId": "imp_sunset_maya_solis", "timbreTitle": "Warm Espresso Alto", "pitchOffset": 0.03, "rateOffset": 0.02, "formantShiftHz": 6.0 },
+    { "identityId": "imp_sunset_devon_mercer", "timbreTitle": "Brisk Garage Baritone", "pitchOffset": -0.02, "rateOffset": 0.07, "formantShiftHz": -6.0 },
+    { "identityId": "imp_downtown_julian_vance", "timbreTitle": "Crisp Executive Bass-Baritone", "pitchOffset": -0.06, "rateOffset": 0.05, "formantShiftHz": -12.0 },
+    { "identityId": "imp_downtown_priya_subramanian", "timbreTitle": "Articulate Mezzo", "pitchOffset": 0.02, "rateOffset": 0.01, "formantShiftHz": 4.0 },
+    { "identityId": "imp_residential_clara_lindholm", "timbreTitle": "Gentle Archivist Soft-Alto", "pitchOffset": -0.03, "rateOffset": -0.07, "formantShiftHz": -8.0 },
+    { "identityId": "imp_residential_hector_alvarez", "timbreTitle": "Steady Watchman Baritone", "pitchOffset": -0.05, "rateOffset": -0.03, "formantShiftHz": -10.0 },
+    { "identityId": "imp_industrial_sergei_volkov", "timbreTitle": "Deep Dockyard Bass", "pitchOffset": -0.10, "rateOffset": -0.05, "formantShiftHz": -18.0 },
+    { "identityId": "imp_industrial_keiko_tanaka", "timbreTitle": "Clear Technical Mezzo", "pitchOffset": 0.04, "rateOffset": 0.03, "formantShiftHz": 8.0 },
+    { "identityId": "imp_coastal_mateo_delgado", "timbreTitle": "Sunny Surf Tenor", "pitchOffset": 0.06, "rateOffset": 0.04, "formantShiftHz": 12.0 },
+    { "identityId": "imp_coastal_nadia_osei", "timbreTitle": "Bright Coastal Soprano-Mezzo", "pitchOffset": 0.07, "rateOffset": 0.02, "formantShiftHz": 14.0 },
+    { "identityId": "imp_civic_simone_adeyemi", "timbreTitle": "Calm Clinical Alto", "pitchOffset": -0.01, "rateOffset": -0.05, "formantShiftHz": -4.0 },
+    { "identityId": "imp_civic_marcus_thorne", "timbreTitle": "Commanding Civic Baritone", "pitchOffset": -0.08, "rateOffset": -0.01, "formantShiftHz": -14.0 },
+    { "identityId": "imp_transit_tessa_callahan", "timbreTitle": "Snappy Dispatch Mezzo", "pitchOffset": 0.05, "rateOffset": 0.09, "formantShiftHz": 10.0 },
+    { "identityId": "imp_transit_omar_haddad", "timbreTitle": "Friendly Inspector Tenor-Baritone", "pitchOffset": 0.01, "rateOffset": -0.02, "formantShiftHz": 2.0 },
+    { "identityId": "imp_countryside_rowan_gallagher", "timbreTitle": "Open Trail Baritone", "pitchOffset": -0.01, "rateOffset": -0.04, "formantShiftHz": -2.0 },
+    { "identityId": "imp_countryside_freya_lindqvist", "timbreTitle": "Airy Ridge Soprano", "pitchOffset": 0.09, "rateOffset": -0.06, "formantShiftHz": 18.0 }
+  ],
+  "speechSynchronization": {
+    "closingSpeechGraceSec": 0.75,
+    "maxClosingSpeechHoldSec": 7.50,
+    "estimatedWordsPerSecond": 2.65,
+    "minUtteranceDurationSec": 0.85,
+    "maxUtteranceDurationSec": 14.00,
+    "lipSyncModulationHz": 11.50,
+    "interruptOnOptionSelect": true,
+    "interruptOnModeSwitchToText": true,
+    "interruptOnDialogueClose": true,
+    "interruptOnAppPause": true,
+    "interruptOnOutOfRange": true
+  },
+  "platformBackends": {
+    "android": {
+      "primary": "android.speech.tts.TextToSpeech (local offline voices only; isNetworkConnectionRequired == false)",
+      "fallback": "OfflineFormantVoiceFallbackBackend (deterministic 22050Hz formant-syllable PCM routed via OfflineStereoAudioMixer)",
+      "manifestQuery": "android.intent.action.TTS_SERVICE"
+    },
+    "linux": {
+      "primary": "Godot 4 DisplayServer.tts_speak (speech-dispatcher / eSpeak-NG / local Piper ONNX offline voice)",
+      "fallback": "Procedural syllable formant AudioStreamGenerator driven by identical NpcVoiceProfile JSON parameters"
+    },
+    "windows": {
+      "primary": "Godot 4 DisplayServer.tts_speak (Windows SAPI5 / OneCore offline installed voices)",
+      "fallback": "Procedural syllable formant AudioStreamGenerator driven by identical NpcVoiceProfile JSON parameters"
+    }
+  }
+}

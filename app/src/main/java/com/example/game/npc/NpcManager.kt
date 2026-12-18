@@ -1,5 +1,6 @@
 package com.example.game.npc
 
+import android.content.Context
 import com.example.game.audio.AudioManager
 import com.example.game.future.NpcManager as FutureNpcManagerContract
 import com.example.game.gltf.GltfAsset
@@ -18,13 +19,15 @@ import java.io.File
  * Phase 3.1 Top-Level Living City NPC Orchestrator.
  * Coordinates navigation, spawning, object-pooled population, spatial perception, hybrid AI,
  * pooled skeletal animations, 4-tier LOD, proximity interactions, lightweight persistence,
- * spatial offline pedestrian audio, and performance diagnostics.
+ * spatial offline pedestrian audio, offline NPC voice conversations, and performance diagnostics.
  */
 class NpcManager(
     private val world: WorldManager,
     filesDir: File? = null,
     enableAudioHardware: Boolean = true,
-    sharedAudioManager: AudioManager? = null
+    sharedAudioManager: AudioManager? = null,
+    appContext: Context? = null,
+    customSpeechBackend: NpcSpeechRecognitionBackend? = null
 ) : FutureNpcManagerContract {
 
     val identityManager = NpcIdentityManager()
@@ -56,6 +59,52 @@ class NpcManager(
         enableAudioHardware = enableAudioHardware,
         sharedAudioManager = sharedAudioManager
     )
+    val voiceManager = NpcVoiceManager(
+        appContext = appContext,
+        enableAudioHardware = enableAudioHardware
+    )
+    val voiceConversationCoordinator = NpcVoiceConversationCoordinator(
+        appContext = appContext,
+        enableAudioHardware = enableAudioHardware,
+        customSpeechBackend = customSpeechBackend
+    )
+
+    private var spokenActionCallback: ((SpokenInterpretationResult) -> Unit)? = null
+
+    init {
+        voiceConversationCoordinator.bindCallbacks(
+            sessionSupplier = { interactionSystem.activeSession },
+            personalitySupplier = { npcId -> populationManager.findById(npcId)?.identity?.personality },
+            districtSupplier = { npcId ->
+                val npc = populationManager.findById(npcId)
+                if (npc != null) world.getPrimaryDistrictAt(npc.x, npc.z).displayName else ""
+            },
+            interruptNpcSpeech = {
+                voiceManager.stopSpeaking(clearActiveTurn = false)
+                interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+            },
+            spokenActionResolved = { result ->
+                spokenActionCallback?.invoke(result)
+            },
+            stateChanged = {
+                val updated = interactionSystem.syncVoiceState(
+                    voiceManager.playbackState,
+                    voiceConversationCoordinator.state
+                )
+                micStateChangedCallback?.invoke(updated)
+            }
+        )
+    }
+
+    private var micStateChangedCallback: ((NpcDialogueSession?) -> Unit)? = null
+
+    fun setSpokenActionCallback(callback: ((SpokenInterpretationResult) -> Unit)?) {
+        spokenActionCallback = callback
+    }
+
+    fun setMicStateChangedCallback(callback: ((NpcDialogueSession?) -> Unit)?) {
+        micStateChangedCallback = callback
+    }
 
     private val perceptionScratch = NpcPerceptionSnapshot()
     private val lodCountsScratch = IntArray(4)
@@ -116,6 +165,8 @@ class NpcManager(
         vehicles: List<VehicleInstance>,
         playerAppearance: CharacterAppearance?
     ) {
+        voiceConversationCoordinator.revokeAuthorizationAndStop()
+        voiceManager.stopSpeaking(clearActiveTurn = true)
         interactionSystem.endInteraction(populationManager.pool)
         animationSystem.resetAll()
         initializeWorldPopulation(
@@ -169,7 +220,8 @@ class NpcManager(
         vehicles: List<VehicleInstance>,
         settings: GameSettings,
         adaptivePopulationMultiplier: Float,
-        playerAppearance: CharacterAppearance?
+        playerAppearance: CharacterAppearance?,
+        isPlayingScreen: Boolean = true
     ) {
         val safeDt = dt.coerceIn(0f, 0.05f)
         if (!initialized) {
@@ -185,6 +237,7 @@ class NpcManager(
         }
 
         frameCounter++
+        memoryManager.stepGradualRecovery(safeDt)
         val aiStartNs = System.nanoTime()
 
         val pool = populationManager.pool
@@ -260,14 +313,54 @@ class NpcManager(
         // and O(1) spatial-hash crowded NPC-to-NPC capsule separation + wall/vehicle clamping.
         collisionSolver.resolveCrowdedNpcCollisions(pool, vehicles, safeDt)
 
-        // 6. Update proximity interaction prompts, closing timer & auto-dismissal
-        interactionSystem.update(pool, playerPos, playerInVehicle, safeDt)
+        // 6. Step offline NPC voice synthesis & synchronize interaction closing hold / auto-dismissal
+        voiceManager.step(safeDt)
+        val voiceState = voiceManager.playbackState
+        val activeSessionBefore = interactionSystem.activeSession
+        val voiceActivelySpeaking = voiceState.isSpeaking &&
+            activeSessionBefore != null &&
+            voiceState.activeNpcId == activeSessionBefore.npcId
+        interactionSystem.update(
+            pool = pool,
+            playerPos = playerPos,
+            playerInVehicle = playerInVehicle,
+            dt = safeDt,
+            isVoiceActivelySpeaking = voiceActivelySpeaking
+        )
+        if (interactionSystem.activeSession == null) {
+            voiceConversationCoordinator.revokeAuthorizationAndStop()
+            if (voiceManager.playbackState.isSpeaking || voiceManager.playbackState.activeNpcId >= 0) {
+                voiceManager.stopSpeaking(clearActiveTurn = true)
+            }
+        } else {
+            val activeNow = interactionSystem.activeSession
+            val speakingNow = voiceManager.playbackState.isSpeaking &&
+                activeNow != null &&
+                voiceManager.playbackState.activeNpcId == activeNow.npcId
+            voiceConversationCoordinator.step(
+                dt = safeDt,
+                isPlayingScreen = isPlayingScreen,
+                isPlayerInVehicle = playerInVehicle,
+                session = activeNow,
+                mode = voiceManager.playbackState.conversationMode,
+                isNpcSpeaking = speakingNow
+            )
+            interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+        }
 
-        // 6b. Phase 3.3.3 LOD-gated emotions, blinking, eye contact, head micro-motion & posture smoothing
+        // 6b. Phase 3.3.3–3.3.5-A LOD-gated emotions, voice-synced lip-sync, blinking, eye contact & posture
+        val latestVoice = voiceManager.playbackState
         for (i in pool.indices) {
             val npc = pool[i]
             if (npc.active) {
-                emotionSystem.updateNpc(npc, safeDt, playerPos, playerInVehicle)
+                val lipSync = if (npc.isInteractingWithPlayer &&
+                    latestVoice.conversationMode == NpcConversationMode.VOICE
+                ) {
+                    if (latestVoice.activeNpcId == npc.npcId) latestVoice.lipSyncAmplitude else 0f
+                } else {
+                    null
+                }
+                emotionSystem.updateNpc(npc, safeDt, playerPos, playerInVehicle, voiceLipSyncAmplitude = lipSync)
             }
         }
 
@@ -404,12 +497,22 @@ class NpcManager(
     )
 
     fun interactWithNearbyNpc(playerPos: Vec3, settings: GameSettings): NpcDialogueSession? {
-        val session = interactionSystem.startInteraction(populationManager.pool, playerPos)
-        if (session != null) {
-            populationManager.findById(session.npcId)?.let { identityManager.recordImportantState(it) }
+        voiceConversationCoordinator.revokeAuthorizationAndStop()
+        voiceManager.setConversationMode(settings.npcConversationMode, settings = null, replayCurrentTurnIfVoice = false)
+        val session = interactionSystem.startInteraction(populationManager.pool, playerPos) ?: return null
+        val npc = populationManager.findById(session.npcId)
+        if (npc != null) {
+            identityManager.recordImportantState(npc)
+            speakForSessionTurn(npc, session, settings)
+        }
+        voiceConversationCoordinator.onConversationOpened(
+            mode = settings.npcConversationMode,
+            npcStartedSpeaking = voiceManager.playbackState.isSpeaking
+        )
+        if (!settings.npcConversationMode.spokenOutputEnabled) {
             audioManager.playNpcGreeting(2.0f, settings)
         }
-        return session
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state) ?: session
     }
 
     fun registerDialogueProvider(provider: DialogueGraphProvider) {
@@ -423,48 +526,213 @@ class NpcManager(
     fun selectDialogueOption(
         playerPos: Vec3,
         optionId: String,
-        settings: GameSettings
+        settings: GameSettings,
+        spokenTranscriptOverride: String? = null
     ): NpcDialogueSession? {
-        val session = interactionSystem.selectOption(populationManager.pool, playerPos, optionId)
-        if (session != null) {
-            populationManager.findById(session.npcId)?.let { identityManager.recordImportantState(it) }
-            if (session.isClosing || session.mood == DialogueMood.WELCOMING) {
-                audioManager.playNpcGreeting(2.2f, settings)
-            }
+        voiceConversationCoordinator.cancelListening(isNpcSpeaking = false)
+        voiceManager.setConversationMode(settings.npcConversationMode, settings = null, replayCurrentTurnIfVoice = false)
+        val session = interactionSystem.selectOption(
+            pool = populationManager.pool,
+            playerPos = playerPos,
+            optionId = optionId,
+            spokenTranscriptOverride = spokenTranscriptOverride
+        )
+        if (session == null) {
+            voiceConversationCoordinator.revokeAuthorizationAndStop()
+            voiceManager.stopSpeaking(clearActiveTurn = true)
+            return null
         }
-        return session
+        val npc = populationManager.findById(session.npcId)
+        if (npc != null) {
+            identityManager.recordImportantState(npc)
+            speakForSessionTurn(npc, session, settings)
+        }
+        if (!settings.npcConversationMode.spokenOutputEnabled &&
+            (session.isClosing || session.mood == DialogueMood.WELCOMING)
+        ) {
+            audioManager.playNpcGreeting(2.2f, settings)
+        }
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state) ?: session
     }
 
     fun greetActiveNpc(settings: GameSettings, playerPos: Vec3? = null): NpcDialogueSession? {
-        val session = interactionSystem.greetActiveNpc(populationManager.pool, playerPos)
-        if (session != null) {
-            populationManager.findById(session.npcId)?.let { identityManager.recordImportantState(it) }
+        voiceConversationCoordinator.cancelListening(isNpcSpeaking = false)
+        voiceManager.setConversationMode(settings.npcConversationMode, settings = null, replayCurrentTurnIfVoice = false)
+        val session = interactionSystem.greetActiveNpc(populationManager.pool, playerPos) ?: return null
+        val npc = populationManager.findById(session.npcId)
+        if (npc != null) {
+            identityManager.recordImportantState(npc)
+            speakForSessionTurn(npc, session, settings)
+        }
+        if (!settings.npcConversationMode.spokenOutputEnabled) {
             audioManager.playNpcGreeting(2.0f, settings)
         }
-        return session
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state) ?: session
     }
 
-    fun askDirections(playerPos: Vec3): NpcDialogueSession? =
-        interactionSystem.askDirections(populationManager.pool, playerPos)
+    fun askDirections(playerPos: Vec3, settings: GameSettings = GameSettings()): NpcDialogueSession? {
+        voiceConversationCoordinator.cancelListening(isNpcSpeaking = false)
+        voiceManager.setConversationMode(settings.npcConversationMode, settings = null, replayCurrentTurnIfVoice = false)
+        val session = interactionSystem.askDirections(populationManager.pool, playerPos) ?: return null
+        val npc = populationManager.findById(session.npcId)
+        if (npc != null) {
+            speakForSessionTurn(npc, session, settings)
+        }
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state) ?: session
+    }
+
+    fun setConversationMode(mode: NpcConversationMode, settings: GameSettings): NpcDialogueSession? {
+        if (mode == NpcConversationMode.TEXT) {
+            voiceConversationCoordinator.revokeAuthorizationAndStop()
+        } else if (interactionSystem.activeSession != null) {
+            voiceConversationCoordinator.onNpcSpeechStarting()
+        }
+        val state = voiceManager.setConversationMode(
+            mode = mode,
+            settings = settings,
+            replayCurrentTurnIfVoice = interactionSystem.activeSession != null
+        )
+        if (mode == NpcConversationMode.VOICE && interactionSystem.activeSession != null) {
+            voiceConversationCoordinator.onConversationOpened(
+                mode = mode,
+                npcStartedSpeaking = state.isSpeaking
+            )
+        }
+        return interactionSystem.syncVoiceState(state, voiceConversationCoordinator.state)
+    }
+
+    fun replayActiveVoiceLine(settings: GameSettings): NpcDialogueSession? {
+        if (interactionSystem.activeSession == null) return null
+        voiceConversationCoordinator.onNpcSpeechStarting()
+        if (voiceManager.playbackState.conversationMode != NpcConversationMode.VOICE) {
+            voiceManager.setConversationMode(NpcConversationMode.VOICE, settings = null, replayCurrentTurnIfVoice = false)
+        }
+        voiceManager.replayActiveLine(settings)
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
+
+    fun stopActiveVoiceLine(): NpcDialogueSession? {
+        voiceManager.stopSpeaking(clearActiveTurn = false)
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
+
+    fun requestStartVoiceListening(
+        isPlayingScreen: Boolean,
+        isPlayerInVehicle: Boolean
+    ): MicStartRequestResult {
+        val active = interactionSystem.activeSession
+        val speakingNow = voiceManager.playbackState.isSpeaking &&
+            active != null &&
+            voiceManager.playbackState.activeNpcId == active.npcId
+        val result = voiceConversationCoordinator.requestStartListening(
+            isPlayingScreen = isPlayingScreen,
+            isPlayerInVehicle = isPlayerInVehicle,
+            session = active,
+            mode = voiceManager.playbackState.conversationMode,
+            isNpcSpeaking = speakingNow
+        )
+        interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+        return result
+    }
+
+    fun onMicPermissionResult(
+        granted: Boolean,
+        isPlayingScreen: Boolean,
+        isPlayerInVehicle: Boolean
+    ): MicStartRequestResult {
+        val active = interactionSystem.activeSession
+        val speakingNow = voiceManager.playbackState.isSpeaking &&
+            active != null &&
+            voiceManager.playbackState.activeNpcId == active.npcId
+        val result = voiceConversationCoordinator.onMicrophonePermissionResult(
+            granted = granted,
+            isPlayingScreen = isPlayingScreen,
+            isPlayerInVehicle = isPlayerInVehicle,
+            session = active,
+            mode = voiceManager.playbackState.conversationMode,
+            isNpcSpeaking = speakingNow
+        )
+        interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+        return result
+    }
+
+    fun cancelVoiceListening(): NpcDialogueSession? {
+        val active = interactionSystem.activeSession
+        val speakingNow = voiceManager.playbackState.isSpeaking &&
+            active != null &&
+            voiceManager.playbackState.activeNpcId == active.npcId
+        voiceConversationCoordinator.cancelListening(isNpcSpeaking = speakingNow)
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
+
+    fun toggleAutoTurnListening(): NpcDialogueSession? {
+        val next = !voiceConversationCoordinator.state.autoTurnEnabled
+        voiceConversationCoordinator.setAutoTurnEnabled(next)
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
+
+    fun revokeVoiceMicrophone(): NpcDialogueSession? {
+        voiceConversationCoordinator.revokeAuthorizationAndStop()
+        return interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
 
     fun endInteraction() {
+        voiceConversationCoordinator.revokeAuthorizationAndStop()
+        voiceManager.stopSpeaking(clearActiveTurn = true)
         interactionSystem.endInteraction(populationManager.pool)
+    }
+
+    fun applySettings(settings: GameSettings) {
+        if (settings.npcConversationMode == NpcConversationMode.TEXT) {
+            voiceConversationCoordinator.revokeAuthorizationAndStop()
+        }
+        voiceManager.setConversationMode(
+            mode = settings.npcConversationMode,
+            settings = settings,
+            replayCurrentTurnIfVoice = false
+        )
+        interactionSystem.syncVoiceState(voiceManager.playbackState, voiceConversationCoordinator.state)
+    }
+
+    private fun speakForSessionTurn(
+        npc: NpcInstance,
+        session: NpcDialogueSession,
+        settings: GameSettings
+    ) {
+        if (voiceManager.playbackState.conversationMode.spokenOutputEnabled) {
+            voiceConversationCoordinator.onNpcSpeechStarting()
+        }
+        voiceManager.speakDialogueTurn(
+            npcId = npc.npcId,
+            identity = npc.identity,
+            text = session.message,
+            emotion = npc.emotionState.emotion,
+            emotionIntensity = npc.emotionState.targetIntensity,
+            mood = session.mood,
+            settings = settings
+        )
     }
 
     fun saveNotableState(): Boolean =
         persistenceManager.saveNotableNpcs(populationManager.pool, identityManager, memoryManager)
 
     fun onPause() {
+        voiceConversationCoordinator.onPause()
+        voiceManager.onPause()
         audioManager.onPause()
         saveNotableState()
     }
 
     fun onResume() {
+        voiceConversationCoordinator.onResume()
+        voiceManager.onResume()
         audioManager.onResume()
     }
 
     fun release() {
         saveNotableState()
+        voiceConversationCoordinator.release()
+        voiceManager.release()
         audioManager.release()
         populationManager.clearAll()
         animationSystem.resetAll()

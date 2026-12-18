@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "specId": "npc_relationship_social_v1",
+  "revision": "PHASE-3.3.6",
+  "project": "Project Infinity: Open World",
+  "offlineOnly": true,
+  "paidApisRequired": false,
+  "internetPermissionAllowed": false,
+  "axes": {
+    "rangeMin": 0.0,
+    "rangeMax": 100.0,
+    "names": [
+      "friendship",
+      "trust",
+      "respect",
+      "fear",
+      "hostility"
+    ],
+    "defaults": {
+      "friendship": 20.0,
+      "trust": 25.0,
+      "respect": 25.0,
+      "fear": 0.0,
+      "hostility": 0.0
+    },
+    "baselineModulation": {
+      "friendshipBase": 16.0,
+      "friendshipFriendlinessWeight": 12.0,
+      "trustBase": 18.0,
+      "trustPatienceWeight": 10.0,
+      "trustAggressionPenalty": 6.0,
+      "respectBase": 20.0,
+      "respectConfidenceWeight": 10.0,
+      "fearBase": 2.0,
+      "fearLowConfidenceWeight": 12.0,
+      "hostilityBase": 0.0,
+      "hostilityAggressionThreshold": 0.65,
+      "hostilityAggressionScale": 14.0
+    }
+  },
+  "relationshipTiers": [
+    { "id": "TRUSTED_ALLY", "label": "Trusted Ally", "minFriendship": 68.0, "minTrust": 62.0 },
+    { "id": "FRIENDLY", "label": "Friendly", "minFriendship": 42.0, "minTrust": 46.0 },
+    { "id": "ACQUAINTANCE", "label": "Acquaintance", "minInteractions": 1 },
+    { "id": "STRANGER", "label": "Stranger", "minInteractions": 0 },
+    { "id": "WARY", "label": "Wary", "minHostility": 28.0, "minFear": 48.0 },
+    { "id": "HOSTILE", "label": "Hostile", "minHostility": 56.0 }
+  ],
+  "socialStances": [
+    {
+      "id": "TRUSTED_CONFIDANT",
+      "label": "Trusted Confidant",
+      "greetingRadiusM": 7.5,
+      "personalSpaceRadiusM": 1.6,
+      "offersAssistance": true,
+      "avoidsPlayer": false,
+      "defaultEmotion": "HAPPINESS"
+    },
+    {
+      "id": "HELPFUL_FRIEND",
+      "label": "Helpful Friend",
+      "greetingRadiusM": 6.0,
+      "personalSpaceRadiusM": 1.8,
+      "offersAssistance": true,
+      "avoidsPlayer": false,
+      "defaultEmotion": "HAPPINESS"
+    },
+    {
+      "id": "POLITE_ACQUAINTANCE",
+      "label": "Polite Acquaintance",
+      "greetingRadiusM": 4.4,
+      "personalSpaceRadiusM": 2.1,
+      "offersAssistance": false,
+      "avoidsPlayer": false,
+      "defaultEmotion": "NEUTRAL"
+    },
+    {
+      "id": "GUARDED_STRANGER",
+      "label": "Guarded",
+      "greetingRadiusM": 3.4,
+      "personalSpaceRadiusM": 2.6,
+      "offersAssistance": false,
+      "avoidsPlayer": false,
+      "defaultEmotion": "SURPRISE"
+    },
+    {
+      "id": "FEARFUL_AVOIDANT",
+      "label": "Fearful & Avoidant",
+      "greetingRadiusM": 0.0,
+      "personalSpaceRadiusM": 4.8,
+      "offersAssistance": false,
+      "avoidsPlayer": true,
+      "defaultEmotion": "FEAR"
+    },
+    {
+      "id": "HOSTILE_COLD",
+      "label": "Hostile & Distant",
+      "greetingRadiusM": 0.0,
+      "personalSpaceRadiusM": 3.8,
+      "offersAssistance": false,
+      "avoidsPlayer": true,
+      "defaultEmotion": "ANGER"
+    }
+  ],
+  "gradualDynamics": {
+    "diminishingReturnsSchedule": [1.0, 0.86, 0.74, 0.64, 0.56],
+    "diminishingReturnsFloor": 0.54,
+    "maxSingleEventPositiveDelta": 14.0,
+    "maxSingleEventNegativeDelta": 42.0,
+    "positiveEventRepeatCooldownSec": 12.0,
+    "ambientGreetingCooldownSec": 9.5,
+    "socialAvoidanceCooldownSec": 4.5,
+    "recoveryStepIntervalSec": 1.0,
+    "fearCalmDecayPerSec": 0.32,
+    "fearUnresolvedIncidentDecayScale": 0.35,
+    "mildHostilityDecayPerSec": 0.18,
+    "severeUnresolvedHostilityFloor": 38.0
+  },
+  "assistanceRules": {
+    "minFriendshipForAssistance": 36.0,
+    "minTrustForAssistance": 40.0,
+    "minRespectForAssistance": 48.0,
+    "maxHostilityForAssistance": 22.0,
+    "maxFearForAssistance": 32.0,
+    "districtTipVariantsPerDistrict": 3
+  },
+  "avoidanceRules": {
+    "fearAvoidanceThreshold": 42.0,
+    "fearFleeThreshold": 72.0,
+    "hostilityAvoidanceThreshold": 50.0,
+    "avoidanceTriggerRadiusM": 6.5,
+    "fearPersonalSpaceRadiusM": 4.8,
+    "hostilePersonalSpaceRadiusM": 3.8,
+    "maxAvoidanceSpeedMps": 1.85,
+    "fleeSprintPlayerSpeedThresholdMps": 4.2
+  },
+  "lowEndOptimization": {
+    "maxImportantMemoryRecords": 16,
+    "maxAmbientMemoryRecords": 32,
+    "maxTotalMemoryRecords": 48,
+    "maxRecentEventsPerNpc": 6,
+    "maxDialogueVariantTrackers": 64,
+    "cacheSyncStrategy": "O1_MUTATION_VERSION_STAMP",
+    "persistenceSchemaVersion": 4,
+    "backwardCompatibleSchemas": [1, 2, 3, 4],
+    "zeroPerFrameHeapAllocationsInAiTick": true
+  },
+  "platformAdapters": {
+    "android": {
+      "engine": "InfinityEngine (Kotlin / Jetpack Compose)",
+      "specMirrorClass": "com.example.game.npc.NpcRelationshipSocialSpec",
+      "memoryManagerClass": "com.example.game.npc.NpcMemoryManager",
+      "socialControllerClass": "com.example.game.npc.NpcSocialBehaviorController",
+      "persistenceClass": "com.example.game.npc.NpcPersistenceManager",
+      "storagePath": "filesDir/npc_state.json",
+      "compactHudPreserved": true
+    },
+    "linux": {
+      "engine": "Godot 4.x (GDScript / C#)",
+      "specAssetPath": "res://specs/npc_relationship_social_specs.json",
+      "socialControllerScript": "res://scripts/npc/npc_social_relationship_controller.gd",
+      "storagePath": "user://npc_state.json",
+      "offlineOnly": true
+    },
+    "windows": {
+      "engine": "Godot 4.x (GDScript / C#)",
+      "specAssetPath": "res://specs/npc_relationship_social_specs.json",
+      "socialControllerScript": "res://scripts/npc/npc_social_relationship_controller.gd",
+      "storagePath": "user://npc_state.json",
+      "offlineOnly": true
+    }
+  }
+}

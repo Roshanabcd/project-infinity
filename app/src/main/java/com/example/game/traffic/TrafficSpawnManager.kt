@@ -61,6 +61,7 @@ class TrafficSpawnManager(
         ).apply {
             isTrafficVehicle = true
             occupancyState = VehicleOccupancyState.UNAVAILABLE
+            snapRenderPoseToPhysics()
         }
         TrafficVehicleEntity(trafficId = index, vehicle = v)
     }
@@ -288,6 +289,7 @@ class TrafficSpawnManager(
             val initSpeed = (lane.speedLimitMps * 0.65f).coerceAtMost(category.maxSpeedMps * 0.6f)
             forwardSpeedMps = initSpeed
             velocity = Vec3(lane.dirX * initSpeed, 0f, lane.dirZ * initSpeed)
+            snapRenderPoseToPhysics()
         }
 
         slot.resetForPool()

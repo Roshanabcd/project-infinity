@@ -656,8 +656,8 @@ class Phase334R4PedestrianCollisionRepairTest {
 
     @Test
     fun buildRevisionAndAllPriorRepairsAndMeshOptimizerAssetsPreserved() {
-        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4-R"))
-        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3.4-R"))
+        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3."))
+        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3."))
         assertTrue(BuildConfig.VERSION_CODE >= 17)
 
         // Preserve Phase 3.3.4-R1 player-to-vehicle OBB blocking

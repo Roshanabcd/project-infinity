@@ -17,6 +17,7 @@ import com.example.game.vehicle.VehicleCategory
 import com.example.game.vehicle.VehicleDamageTier
 import com.example.game.vehicle.VehicleDriveType
 import com.example.game.vehicle.VehicleInstance
+import com.example.game.vehicle.VehicleStabilitySpec
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.EnumMap
@@ -157,8 +158,9 @@ class VehicleRenderer {
 
         for (i in vehicles.indices) {
             val v = vehicles[i]
-            val dx = v.position.x - focusPos.x
-            val dz = v.position.z - focusPos.z
+            val rPos = resolvedRenderPosition(v)
+            val dx = rPos.x - focusPos.x
+            val dz = rPos.z - focusPos.z
             if (!v.isOccupiedByPlayer && dx * dx + dz * dz > maxDistSq) continue
 
             val model = getOrUploadModel(v.category, assetManager, gpuCache) ?: continue
@@ -235,24 +237,29 @@ class VehicleRenderer {
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
         }
 
+        val renderCfg = VehicleStabilitySpec.DEFAULT.render
+
         for (i in vehicles.indices) {
             val v = vehicles[i]
-            val dx = v.position.x - camEye.x
-            val dz = v.position.z - camEye.z
+            val rPos = resolvedRenderPosition(v)
+            val dx = rPos.x - camEye.x
+            val dz = rPos.z - camEye.z
             val distSq = dx * dx + dz * dz
             if (!v.isOccupiedByPlayer && distSq > maxDrawDistSq) continue
 
             val cat = v.category
+            val stability = VehicleStabilitySpec.profileFor(cat)
             val r = maxOf(cat.halfWidth, cat.halfLength) + 0.6f
             val bounds = AABB(
-                v.position.x - r, v.position.y - 0.2f, v.position.z - r,
-                v.position.x + r, v.position.y + cat.heightMeters + 0.5f, v.position.z + r,
+                rPos.x - r, rPos.y - 0.2f, rPos.z - r,
+                rPos.x + r, rPos.y + cat.heightMeters + 0.5f, rPos.z + r,
                 v.id
             )
             if (!frustum.intersectsAABB(bounds)) continue
 
             val model = getOrUploadModel(cat, assetManager, gpuCache) ?: continue
             composeChassisMatrix(v, chassisMat)
+            val smoothedSteerDeg = finiteOrZero(if (v.renderPoseInitialized) v.renderSteerAngleDeg else v.steerAngleDeg)
 
             val useLod1 = !v.isOccupiedByPlayer && distSq > lod0DistSq
             val paint = v.appearance.paintColor
@@ -368,10 +375,12 @@ class VehicleRenderer {
                     }
                     "steering_wheel" -> {
                         if (!showDetailedInterior) continue
+                        val swDeg = finiteOrZero(animManager.steeringWheelAngleDeg(v))
+                            .coerceIn(-renderCfg.maxSteeringWheelVisualDeg, renderCfg.maxSteeringWheelVisualDeg)
                         Matrix.setIdentityM(localMat, 0)
                         Matrix.translateM(localMat, 0, cat.steeringPivotOffset.x, cat.steeringPivotOffset.y, cat.steeringPivotOffset.z)
                         Matrix.rotateM(localMat, 0, 22f, 1f, 0f, 0f)
-                        Matrix.rotateM(localMat, 0, -animManager.steeringWheelAngleDeg(v), 0f, 0f, 1f)
+                        Matrix.rotateM(localMat, 0, -swDeg, 0f, 0f, 1f)
                         Matrix.multiplyMM(partMat, 0, chassisMat, 0, localMat, 0)
                         GLES30.glUniformMatrix4fv(uModel, 1, false, partMat, 0)
                         bindSlotTexture(model, p.materialIndex, allowTexture = false)
@@ -379,9 +388,11 @@ class VehicleRenderer {
                         p.draw(); draws++; tris += p.indexCount / 3
                     }
                     "handlebars" -> {
+                        val barDeg = (smoothedSteerDeg * 0.9f)
+                            .coerceIn(-renderCfg.maxHandlebarVisualDeg, renderCfg.maxHandlebarVisualDeg)
                         Matrix.setIdentityM(localMat, 0)
                         Matrix.translateM(localMat, 0, cat.steeringPivotOffset.x, cat.steeringPivotOffset.y, cat.steeringPivotOffset.z)
-                        Matrix.rotateM(localMat, 0, v.steerAngleDeg * 0.9f, 0f, 1f, 0f)
+                        Matrix.rotateM(localMat, 0, barDeg, 0f, 1f, 0f)
                         Matrix.multiplyMM(partMat, 0, chassisMat, 0, localMat, 0)
                         GLES30.glUniformMatrix4fv(uModel, 1, false, partMat, 0)
                         bindSlotTexture(model, p.materialIndex, allowTexture = false)
@@ -391,7 +402,7 @@ class VehicleRenderer {
                     "crank_pedals" -> {
                         Matrix.setIdentityM(localMat, 0)
                         Matrix.translateM(localMat, 0, 0f, 0.32f, -0.06f)
-                        Matrix.rotateM(localMat, 0, v.pedalSpinDeg, 1f, 0f, 0f)
+                        Matrix.rotateM(localMat, 0, finiteOrZero(v.pedalSpinDeg), 1f, 0f, 0f)
                         Matrix.multiplyMM(partMat, 0, chassisMat, 0, localMat, 0)
                         GLES30.glUniformMatrix4fv(uModel, 1, false, partMat, 0)
                         bindSlotTexture(model, p.materialIndex, allowTexture = false)
@@ -448,15 +459,25 @@ class VehicleRenderer {
                         else -> -cat.wheelTrackHalf
                     }
                     val wz = if (isFront) cat.wheelFrontZ else cat.wheelRearZ
-                    val comp = v.wheelCompression[if (cat.isTwoWheeler) (if (w == 0) 0 else 2) else w]
-                    val wy = (cat.wheelRadius + comp * 0.45f).coerceAtLeast(cat.wheelRadius * 0.72f)
+                    val compIdx = if (cat.isTwoWheeler) (if (w == 0) 0 else 2) else w
+                    val rawComp = finiteOrZero(
+                        if (v.renderPoseInitialized) v.renderWheelCompression[compIdx] else v.wheelCompression[compIdx]
+                    )
+                    val clampedComp = rawComp.coerceIn(
+                        -cat.suspensionRest * 0.35f,
+                        cat.suspensionRest * stability.maxWheelCompressionVisualRatio
+                    )
+                    val wy = (cat.wheelRadius + clampedComp * renderCfg.wheelCompressionVisualScale)
+                        .coerceAtLeast(cat.wheelRadius * 0.72f)
+                    val wheelSteerDeg = smoothedSteerDeg.coerceIn(-cat.maxSteerDeg, cat.maxSteerDeg)
+                    val wheelSpinDeg = finiteOrZero(v.wheelSpinDeg)
 
                     Matrix.setIdentityM(localMat, 0)
                     Matrix.translateM(localMat, 0, wx, wy, wz)
                     if (isFront) {
-                        Matrix.rotateM(localMat, 0, v.steerAngleDeg, 0f, 1f, 0f)
+                        Matrix.rotateM(localMat, 0, wheelSteerDeg, 0f, 1f, 0f)
                     }
-                    Matrix.rotateM(localMat, 0, v.wheelSpinDeg, 1f, 0f, 0f)
+                    Matrix.rotateM(localMat, 0, wheelSpinDeg, 1f, 0f, 0f)
                     Matrix.multiplyMM(partMat, 0, chassisMat, 0, localMat, 0)
                     GLES30.glUniformMatrix4fv(uModel, 1, false, partMat, 0)
 
@@ -539,12 +560,27 @@ class VehicleRenderer {
         particleVbo = 0
     }
 
+    private fun finiteOrZero(value: Float): Float = if (value.isFinite()) value else 0f
+
+    private fun resolvedRenderPosition(v: VehicleInstance): Vec3 {
+        val p = if (v.renderPoseInitialized) v.renderPosition else v.position
+        return if (p.x.isFinite() && p.y.isFinite() && p.z.isFinite()) p else v.spawnPosition
+    }
+
     private fun composeChassisMatrix(v: VehicleInstance, out: FloatArray) {
+        val stability = VehicleStabilitySpec.profileFor(v.category)
+        val pos = resolvedRenderPosition(v)
+        val yawDeg = finiteOrZero(if (v.renderPoseInitialized) v.renderYawDeg else v.yawDeg)
+        val pitchDeg = finiteOrZero(if (v.renderPoseInitialized) v.renderPitchDeg else v.pitchDeg)
+            .coerceIn(-stability.maxPitchAngleDeg, stability.maxPitchAngleDeg)
+        val rollDeg = finiteOrZero(if (v.renderPoseInitialized) v.renderRollDeg else v.rollDeg)
+            .coerceIn(-stability.maxRollAngleDeg, stability.maxRollAngleDeg)
+
         Matrix.setIdentityM(out, 0)
-        Matrix.translateM(out, 0, v.position.x, v.position.y, v.position.z)
-        Matrix.rotateM(out, 0, v.yawDeg, 0f, 1f, 0f)
-        if (v.pitchDeg != 0f) Matrix.rotateM(out, 0, v.pitchDeg, 1f, 0f, 0f)
-        if (v.rollDeg != 0f) Matrix.rotateM(out, 0, v.rollDeg, 0f, 0f, 1f)
+        Matrix.translateM(out, 0, pos.x, pos.y, pos.z)
+        Matrix.rotateM(out, 0, yawDeg, 0f, 1f, 0f)
+        if (pitchDeg != 0f) Matrix.rotateM(out, 0, pitchDeg, 1f, 0f, 0f)
+        if (rollDeg != 0f) Matrix.rotateM(out, 0, rollDeg, 0f, 0f, 1f)
     }
 
     private fun bindSlotTexture(model: GpuGltfModel, materialIndex: Int, allowTexture: Boolean) {

@@ -594,55 +594,125 @@ object NpcDialogueLibrary {
     }
 
     /**
-     * Phase 3.3.4 Returning-player recognition openings tailored by relationship tier,
-     * NPC personality tone, and remembered past interactions/incidents.
+     * Phase 3.3.4 / 3.3.6 Returning-player recognition openings tailored by 5-axis relationship state,
+     * social stance, NPC personality tone, and remembered past interactions/incidents.
      */
     fun returningRecognitionOpening(
         id: NpcIdentityProfile,
         tone: NpcInteractionTone,
         district: DistrictId,
         memory: NpcMemorySnapshot
-    ): String {
+    ): String = returningRecognitionVariants(id, tone, district, memory).first()
+
+    /**
+     * Multi-variant non-repeating pool for returning recognition across all 6 social stances
+     * (`TRUSTED_CONFIDANT`, `HELPFUL_FRIEND`, `POLITE_ACQUAINTANCE`, `GUARDED_STRANGER`,
+     * `FEARFUL_AVOIDANT`, `HOSTILE_COLD`) so consecutive conversations stay natural and fresh.
+     */
+    fun returningRecognitionVariants(
+        id: NpcIdentityProfile,
+        tone: NpcInteractionTone,
+        district: DistrictId,
+        memory: NpcMemorySnapshot
+    ): List<String> {
         val distName = district.displayName
+        val lastDist = memory.lastDistrictName.ifBlank { distName }
         val firstName = id.fullName.substringBefore(' ').ifBlank { id.fullName }
         val negEvent = memory.lastNegativeIncident?.type
 
         return when {
+            memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT -> when (negEvent) {
+                NpcMemoryEventType.VEHICLE_IMPACT -> listOf(
+                    "Whoa — please keep a step back! I still remember getting clipped by your vehicle near $lastDist.",
+                    "Easy, easy... I'm still rattled from that vehicle bump earlier. Are we okay?",
+                    "Please slow down — I haven't forgotten that collision in $lastDist."
+                )
+                NpcMemoryEventType.VEHICLE_NEAR_MISS -> listOf(
+                    "Ah — it's you. Please take it slow, that near-miss in $lastDist really shook me.",
+                    "Hold on... you nearly brushed right past me earlier. I'm keeping my distance for now.",
+                    "Whoa — easy on the approach. My heart's still racing from that close call earlier."
+                )
+                else -> listOf(
+                    "Oh — please don't rush up like that. I'm still a little on edge from earlier in $lastDist.",
+                    "Easy there... I recognize you, and I'd rather keep things calm and steady right now.",
+                    "Whoa — give me a little breathing room, alright? Everything calm now?"
+                )
+            }
+
             memory.tier == NpcRelationshipTier.HOSTILE -> when (negEvent) {
                 NpcMemoryEventType.VEHICLE_IMPACT -> when (tone) {
-                    NpcInteractionTone.BLUNT -> "You again?! You clipped me with your ride earlier — back off unless you're apologizing."
-                    NpcInteractionTone.CAUTIOUS -> "Stay back! I remember you hitting me with that vehicle — what do you want?"
-                    else -> "Seriously? After knocking into me with your vehicle earlier, you've got nerve walking right up."
+                    NpcInteractionTone.BLUNT -> listOf(
+                        "You again?! You clipped me with your ride earlier — back off unless you're apologizing.",
+                        "Still walking right up after knocking into me in $lastDist? Make it an apology or move on.",
+                        "I remember your driving all too well. Keep your distance unless you've got something decent to say."
+                    )
+                    NpcInteractionTone.CAUTIOUS -> listOf(
+                        "Stay back! I remember you hitting me with that vehicle — what do you want?",
+                        "Please don't come any closer... you hit me earlier in $lastDist. Why are you here?",
+                        "I haven't forgotten what happened on the street earlier. Keep it brief."
+                    )
+                    else -> listOf(
+                        "Seriously? After knocking into me with your vehicle earlier, you've got nerve walking right up.",
+                        "You again — after that wreckless bump in $lastDist, I'm not eager to chat.",
+                        "Look, I still remember getting hit earlier. Unless you're owning up to it, keep moving."
+                    )
                 }
                 NpcMemoryEventType.VEHICLE_NEAR_MISS -> when (tone) {
-                    NpcInteractionTone.BLUNT -> "Easy! I remember you nearly running me off the curb. Keep it short."
-                    else -> "Hey — you almost clipped me with your driving earlier! I haven't forgotten that."
+                    NpcInteractionTone.BLUNT -> listOf(
+                        "Easy! I remember you nearly running me off the curb. Keep it short.",
+                        "Back again after that reckless pass in $lastDist? Say what you want and clear out."
+                    )
+                    else -> listOf(
+                        "Hey — you almost clipped me with your driving earlier! I haven't forgotten that.",
+                        "I recognize you from that near-miss near $lastDist. Not exactly thrilled to see you."
+                    )
                 }
-                NpcMemoryEventType.VEHICLE_HORN_STARTLE ->
-                    "Oh, the horn-blaster is back. You startled half the block earlier — make this quick."
+                NpcMemoryEventType.VEHICLE_HORN_STARTLE -> listOf(
+                    "Oh, the horn-blaster is back. You startled half the block earlier — make this quick.",
+                    "Still laying on the horn everywhere you go? Keep it short, I've got things to do."
+                )
                 else -> when (tone) {
-                    NpcInteractionTone.BLUNT -> "Look, we didn't exactly leave off on good terms. State your business and move on."
-                    else -> "I remember how our last run-in went. I'm really not in the mood for more trouble."
+                    NpcInteractionTone.BLUNT -> listOf(
+                        "Look, we didn't exactly leave off on good terms. State your business and move on.",
+                        "You again. Keep it clipped — I haven't forgotten our last exchange."
+                    )
+                    else -> listOf(
+                        "I remember how our last run-in went. I'm really not in the mood for more trouble.",
+                        "We didn't exactly part warmly in $lastDist. What do you need?"
+                    )
                 }
             }
 
             memory.tier == NpcRelationshipTier.WARY || memory.hasUnresolvedIncident -> when (negEvent) {
                 NpcMemoryEventType.VEHICLE_IMPACT,
-                NpcMemoryEventType.VEHICLE_NEAR_MISS ->
-                    "Oh — it's you. After that close call with your driving in ${memory.lastDistrictName.ifBlank { distName }}, I'm keeping an eye out."
-                NpcMemoryEventType.VEHICLE_HORN_STARTLE ->
-                    "Hey... I remember that loud horn you laid on near me. Everything calm now?"
-                NpcMemoryEventType.PLAYER_SPRINT_STARTLE ->
-                    "Whoa — easy this time. You came sprinting right past me earlier."
+                NpcMemoryEventType.VEHICLE_NEAR_MISS -> listOf(
+                    "Oh — it's you. After that close call with your driving in $lastDist, I'm keeping an eye out.",
+                    "I remember you from $lastDist — please tell me you're taking it slower today.",
+                    "Hey... I'm still a bit wary after that street scare earlier. Everything calm now?"
+                )
+                NpcMemoryEventType.VEHICLE_HORN_STARTLE -> listOf(
+                    "Hey... I remember that loud horn you laid on near me. Everything calm now?",
+                    "Oh, hi — my ears are still recovering from that horn blast in $lastDist."
+                )
+                NpcMemoryEventType.PLAYER_SPRINT_STARTLE -> listOf(
+                    "Whoa — easy this time. You came sprinting right past me earlier.",
+                    "Good to see you walking instead of charging past me like in $lastDist."
+                )
                 NpcMemoryEventType.IMPATIENT_CUTOFF,
-                NpcMemoryEventType.BRUSQUE_FRICTION ->
-                    "Back again? Hope we can keep things smoother than last time."
-                else ->
-                    "I recognize you from earlier. Keep it respectful and we're fine."
+                NpcMemoryEventType.BRUSQUE_FRICTION -> listOf(
+                    "Back again? Hope we can keep things smoother than last time.",
+                    "I remember our tense chat earlier. Let's keep it civil this time."
+                )
+                else -> listOf(
+                    "I recognize you from earlier. Keep it respectful and we're fine.",
+                    "Seen you around $lastDist before — still sizing you up a bit, honestly."
+                )
             }
 
             memory.tier == NpcRelationshipTier.TRUSTED_ALLY -> {
                 val topicRecall = when {
+                    memory.hasDiscussed(NpcMemoryTopics.ASSISTANCE) ->
+                        "Did that local tip around $lastDist come in handy?"
                     memory.hasDiscussed(NpcMemoryTopics.DIRECTIONS) ->
                         "Did those directions work out for you?"
                     memory.hasDiscussed(NpcMemoryTopics.WORK) ->
@@ -653,17 +723,28 @@ object NpcDialogueLibrary {
                         "Always brightens my afternoon running into you out here."
                 }
                 when (tone) {
-                    NpcInteractionTone.BLUNT ->
-                        "Hey, good to see someone reliable around $distName. $topicRecall"
-                    NpcInteractionTone.HURRIED ->
-                        "Hey, my favorite traveler! I've always got a minute for you — $topicRecall"
-                    else ->
-                        "Hey, good friend! $firstName here — so glad to catch you back in $distName. $topicRecall"
+                    NpcInteractionTone.BLUNT -> listOf(
+                        "Hey, good to see someone reliable around $distName. $topicRecall",
+                        "Look who's back — one of the few folks in $distName worth stopping for. Need a local pointer?",
+                        "Good timing. If you need a shortcut or straight advice around $distName, just ask."
+                    )
+                    NpcInteractionTone.HURRIED -> listOf(
+                        "Hey, my favorite traveler! I've always got a minute for you — $topicRecall",
+                        "Good catching you again in $distName! Happy to share a quick local tip if you need one.",
+                        "Always glad to see a trusted face on this route — how's the city treating you?"
+                    )
+                    else -> listOf(
+                        "Hey, good friend! $firstName here — so glad to catch you back in $distName. $topicRecall",
+                        "Always a highlight seeing you around $distName! Need a local tip or just catching up?",
+                        "Well look who it is! After all our talks, you're practically family in $distName — how's your afternoon?"
+                    )
                 }
             }
 
             memory.tier == NpcRelationshipTier.FRIENDLY -> {
                 val recall = when {
+                    memory.hasDiscussed(NpcMemoryTopics.ASSISTANCE) ->
+                        "Hey again! Hope that neighborhood tip helped out around $distName."
                     memory.hasDiscussed(NpcMemoryTopics.WORK) ->
                         "Good seeing you again — still keeping busy as a ${id.occupation} out here."
                     memory.hasDiscussed(NpcMemoryTopics.DIRECTIONS) ->
@@ -674,25 +755,132 @@ object NpcDialogueLibrary {
                         "Hey again! Good to see you back on this block."
                 }
                 if (tone == NpcInteractionTone.BLUNT) {
-                    "Back again? Fair enough — you've been decent company. What's on your mind?"
+                    listOf(
+                        "Back again? Fair enough — you've been decent company. What's on your mind?",
+                        "Hey, good seeing you around $distName. Need a local pointer or just passing through?",
+                        "You keep turning up in $distName — at least you've got manners. What's up?"
+                    )
                 } else {
-                    recall
+                    listOf(
+                        recall,
+                        "Good catching you back in $distName! If you want a local tip or directions, I'm happy to help.",
+                        "Hey there, familiar face! Always nice pausing for a quick chat around $distName."
+                    )
                 }
             }
 
             else -> {
                 // ACQUAINTANCE recognition
-                val lastDist = memory.lastDistrictName.ifBlank { distName }
                 when (tone) {
-                    NpcInteractionTone.BLUNT ->
-                        "Recognize you from around $lastDist. What do you need this time?"
-                    NpcInteractionTone.CAUTIOUS ->
-                        "Oh, hi again — I think we crossed paths near $lastDist earlier."
-                    else ->
-                        "Hey, I remember you from earlier in $lastDist! Good seeing you again."
+                    NpcInteractionTone.BLUNT -> listOf(
+                        "Recognize you from around $lastDist. What do you need this time?",
+                        "We crossed paths near $lastDist earlier, right? Keep it crisp."
+                    )
+                    NpcInteractionTone.CAUTIOUS -> listOf(
+                        "Oh, hi again — I think we crossed paths near $lastDist earlier.",
+                        "Hello again! Good to see a familiar face on the sidewalk in $distName."
+                    )
+                    else -> listOf(
+                        "Hey, I remember you from earlier in $lastDist! Good seeing you again.",
+                        "Oh, hi again! Still exploring around $distName today?",
+                        "Thought I recognized you from $lastDist — how's your walk going?"
+                    )
                 }
             }
         }
+    }
+
+    /**
+     * Phase 3.3.6 District-specific local assistance tips offered by trusted/friendly/respectful NPCs
+     * (3 distinct non-repeating variants per district).
+     */
+    fun localAssistanceVariants(
+        district: DistrictId,
+        id: NpcIdentityProfile,
+        tone: NpcInteractionTone,
+        nearestLandmarkName: String?
+    ): List<String> {
+        val lmNote = if (!nearestLandmarkName.isNullOrBlank()) {
+            " Use $nearestLandmarkName as your visual anchor if you lose your bearings."
+        } else {
+            ""
+        }
+        val rawTips = when (district) {
+            DistrictId.SUNSET_DISTRICT -> listOf(
+                "Local tip: cut along the outer Sunset Park footpath during busy stretches — way smoother than dodging avenue traffic.$lmNote",
+                "If your ride needs fresh paint, rims, or a quick tune-up, Sunset Garage right off the boulevard strip is the easiest stop in town.",
+                "Golden-hour light reflects cleanly off Infinity Plaza — it's the best central landmark to orient yourself between Downtown and the coast."
+            )
+            DistrictId.DOWNTOWN_FINANCIAL -> listOf(
+                "Downtown signals cycle briskly — wait one beat at the curb when crossing east-west avenues and you'll glide straight through.",
+                "If you want less traffic congestion, loop one block north toward Civic Plaza instead of forcing the main tower corridor.$lmNote",
+                "The glass podiums around the financial tower frame straight sightlines back to Sunset and Transit — easy way to navigate without checking the map."
+            )
+            DistrictId.RESIDENTIAL_NEIGHBORHOOD -> listOf(
+                "Oakridge's shaded side lanes are the calmest route on foot — almost no heavy vans and plenty of benches to catch your breath.",
+                "Head uphill along the northern lane if you want the cleanest climb straight into Pinecrest Countryside Hills.$lmNote",
+                "Local drivers actually yield nicely here as long as you keep speeds modest past the cul-de-sacs."
+            )
+            DistrictId.INDUSTRIAL_DISTRICT -> listOf(
+                "Stay on the outer perimeter sidewalk near the freight docks — delivery vans swing wide around those warehouse corners.",
+                "Need to jump across the map fast? The northern boulevard out of the yard feeds right onto the Transit Hub interchange.$lmNote",
+                "Heavy rigs are easiest to spot from the loading bay sightlines — never cut directly behind a reversing dock truck."
+            )
+            DistrictId.COASTAL_WATERFRONT -> listOf(
+                "Follow the timber boardwalk instead of the beach sand when jogging — your footing stays fast and the marina bridge is straight ahead.",
+                "Golden Sands Beach and the marina overlook connect cleanly along the promenade; easiest scenic loop in Infinity Bay.$lmNote",
+                "If you're driving near the coast, watch the transition onto sand — ease off the throttle early so your tires stay planted."
+            )
+            DistrictId.GOVERNMENT_CIVIC -> listOf(
+                "The broad stone plazas around City Hall and Infinity General give you unobstructed shortcuts between Downtown and Oakridge.",
+                "Civic intersections have the clearest crosswalk visibility in the city — great spot to regroup and check your route.$lmNote",
+                "Need a peaceful break between districts? The hospital courtyard benches stay quiet even during rush hour."
+            )
+            DistrictId.TRANSPORTATION_HUB -> listOf(
+                "The Transit Hub concourse avenues branch straight into nearly every district — think of it as Infinity Bay's compass rose.",
+                "If you're heading to the waterfront or hills, take the perimeter overpass approach instead of weaving through the bus bays.$lmNote",
+                "Watch the bus pull-in lanes on foot; sticking to the marked concourse sidewalks saves time and keeps you clear of traffic."
+            )
+            DistrictId.COUNTRYSIDE_HILLS -> listOf(
+                "Pace your stamina on the steeper Pinecrest climbs — switching to a steady walk on the incline saves energy for the ridge sprint.",
+                "Follow the northern ridge bend for the widest panoramic view of Downtown, the bay, and the marina bridge all at once.$lmNote",
+                "When driving downhill back toward Oakridge, brake smoothly before the switchback curves so your suspension stays settled."
+            )
+        }
+        val prefix = when (tone) {
+            NpcInteractionTone.BLUNT -> "Since you've earned my respect, here's a straight tip: "
+            NpcInteractionTone.HURRIED -> "Quick insider tip for a friend: "
+            NpcInteractionTone.CAUTIOUS -> "Since I trust you, here's something helpful I've noticed: "
+            NpcInteractionTone.WARM -> "Always happy to help a friend out! "
+            NpcInteractionTone.COMPOSED -> "Between locals, here's a useful pointer: "
+        }
+        return rawTips.map { "$prefix$it" }
+    }
+
+    /**
+     * Phase 3.3.6 Personality-dependent response when the player calmly reassures a fearful NPC.
+     */
+    fun reassuranceResponseVariants(
+        id: NpcIdentityProfile,
+        tone: NpcInteractionTone,
+        updatedMemory: NpcMemorySnapshot
+    ): List<String> = when {
+        updatedMemory.metrics.fear >= NpcRelationshipSocialSpec.FEAR_AVOIDANCE_THRESHOLD -> listOf(
+            "Okay... deep breath. Thank you for slowing down — I'm still a little shaken, so let's keep it calm.",
+            "Alright, I hear you. Please just keep a steady pace around me and we'll be okay."
+        )
+        tone == NpcInteractionTone.CAUTIOUS -> listOf(
+            "Whew... thank you for saying that. That honestly takes a weight off my shoulders.",
+            "Okay, I feel a lot calmer now. Appreciate you taking a moment to check in gently."
+        )
+        tone == NpcInteractionTone.BLUNT -> listOf(
+            "Alright, fair enough. Glad you've got some sense — let's keep things steady from here.",
+            "Good. Keep that calm energy out on the street and we won't have any problems."
+        )
+        else -> listOf(
+            "Thanks — really appreciate you easing off and talking it through. Much better now.",
+            "Glad to hear it! Always feels safer around ${id.homeDistrict.displayName} when folks look out for each other."
+        )
     }
 
     /**
@@ -719,19 +907,40 @@ object NpcDialogueLibrary {
         }
     }
 
+    fun relationshipClosingVariants(
+        id: NpcIdentityProfile,
+        tone: NpcInteractionTone,
+        memory: NpcMemorySnapshot
+    ): List<String> = when {
+        memory.socialStance == NpcSocialStance.FEARFUL_AVOIDANT -> listOf(
+            "Alright... please take it slow out there. I'll be heading on now.",
+            "Okay, stay safe and give people plenty of room on the walk."
+        )
+        memory.tier == NpcRelationshipTier.TRUSTED_ALLY -> when (tone) {
+            NpcInteractionTone.BLUNT -> listOf(
+                "Take care out there. You ever need straight directions in ${id.homeDistrict.displayName}, you know where to find me.",
+                "Stay sharp, friend. Anytime you want local intel around ${id.homeDistrict.displayName}, flag me down."
+            )
+            else -> listOf(
+                "Always great catching up, friend! Don't be a stranger around ${id.homeDistrict.displayName}.",
+                "So glad we ran into each other! Wave whenever you're passing through ${id.homeDistrict.displayName}."
+            )
+        }
+        memory.tier == NpcRelationshipTier.HOSTILE -> listOf(
+            "Just watch where you're going next time. We're done here.",
+            "Keep your distance out on the street. I'm moving on."
+        )
+        memory.tier == NpcRelationshipTier.WARY -> listOf(
+            "Alright... take it easy out on the streets.",
+            "Okay, let's keep things calm next time we cross paths."
+        )
+        else -> emptyList()
+    }
+
     fun relationshipClosingLine(
         id: NpcIdentityProfile,
         tone: NpcInteractionTone,
         memory: NpcMemorySnapshot
-    ): String? = when (memory.tier) {
-        NpcRelationshipTier.TRUSTED_ALLY -> when (tone) {
-            NpcInteractionTone.BLUNT -> "Take care out there. You ever need straight directions in ${id.homeDistrict.displayName}, you know where to find me."
-            else -> "Always great catching up, friend! Don't be a stranger around ${id.homeDistrict.displayName}."
-        }
-        NpcRelationshipTier.HOSTILE ->
-            "Just watch where you're going next time. We're done here."
-        NpcRelationshipTier.WARY ->
-            "Alright... take it easy out on the streets."
-        else -> null
-    }
+    ): String? = relationshipClosingVariants(id, tone, memory).firstOrNull()
 }
+

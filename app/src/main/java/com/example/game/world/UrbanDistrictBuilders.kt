@@ -237,7 +237,7 @@ object UrbanDistrictBuilders {
         // Slide tower + swing frame + benches
         ctx.addBox("pg_tower", TextureType.WOOD_BENCH, -158f, 0.19f, 52f, -155f, 3.1f, 55f, 0.82f, 0.54f, 0.28f, solid = true)
         ctx.addMesh("pg_roof", MeshType.WEDGE_ROOF, TextureType.ROOF_TILE, Vec3(-156.5f, 3.7f, 53.5f), Vec3(3.4f, 1.2f, 3.4f), r = 0.88f, g = 0.26f, b = 0.24f)
-        ctx.addBox("pg_slide", TextureType.SOLID_WHITE, -155f, 0.35f, 53f, -151f, 1.9f, 54f, 0.95f, 0.76f, 0.18f, castShadow = false)
+        ctx.addBox("pg_slide", TextureType.SOLID_WHITE, -155f, 0.35f, 53f, -151f, 1.9f, 54f, 0.95f, 0.76f, 0.18f, solid = true, castShadow = false)
         ctx.addBox("pg_swing_top", TextureType.METAL_INDUSTRIAL, -145f, 2.8f, 50f, -140f, 3.0f, 50.25f, 0.24f, 0.64f, 0.88f)
         ctx.addBox("pg_swing_l", TextureType.METAL_INDUSTRIAL, -145.1f, 0.19f, 50f, -144.8f, 2.9f, 50.25f, 0.24f, 0.64f, 0.88f, solid = true)
         ctx.addBox("pg_swing_r", TextureType.METAL_INDUSTRIAL, -140.2f, 0.19f, 50f, -139.9f, 2.9f, 50.25f, 0.24f, 0.64f, 0.88f, solid = true)
@@ -291,8 +291,8 @@ object UrbanDistrictBuilders {
         ctx.addBox("hosp_cross_v", TextureType.SOLID_WHITE, 132.8f, 12.5f, -217.8f, 135.2f, 19.5f, -217.4f, 0.94f, 0.16f, 0.16f, emissive = 0.85f, castShadow = false)
         ctx.addBox("hosp_cross_h", TextureType.SOLID_WHITE, 130.5f, 14.8f, -217.8f, 137.5f, 17.2f, -217.4f, 0.94f, 0.16f, 0.16f, emissive = 0.85f, castShadow = false)
         ctx.addBox("hosp_canopy", TextureType.SOLID_WHITE, 124f, 3.6f, -212f, 144f, 4.1f, -205f, 0.20f, 0.72f, 0.86f)
-        ctx.addBox("hosp_canopy_col_l", TextureType.METAL_INDUSTRIAL, 124.4f, 0.14f, -205.6f, 125.0f, 3.6f, -205.0f, 0.84f, 0.88f, 0.92f, castShadow = false, minLodLevel = 1)
-        ctx.addBox("hosp_canopy_col_r", TextureType.METAL_INDUSTRIAL, 143.0f, 0.14f, -205.6f, 143.6f, 3.6f, -205.0f, 0.84f, 0.88f, 0.92f, castShadow = false, minLodLevel = 1)
+        ctx.addBox("hosp_canopy_col_l", TextureType.METAL_INDUSTRIAL, 124.4f, 0.14f, -205.6f, 125.0f, 3.6f, -205.0f, 0.84f, 0.88f, 0.92f, solid = true, castShadow = false, minLodLevel = 1)
+        ctx.addBox("hosp_canopy_col_r", TextureType.METAL_INDUSTRIAL, 143.0f, 0.14f, -205.6f, 143.6f, 3.6f, -205.0f, 0.84f, 0.88f, 0.92f, solid = true, castShadow = false, minLodLevel = 1)
         ctx.minimapRects.add(MinimapRect(102f, -246f, 166f, -212f, MinimapCategory.BUILDING_CIVIC))
 
         // 3. CENTRAL POLICE HEADQUARTERS (SW Civic Block: granite & glass + glowing blue civic band + entrance canopy + patrol lot)

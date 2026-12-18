@@ -467,8 +467,8 @@ class Phase334R3VehicleToVehicleCollisionTest {
 
     @Test
     fun phase334R1R2MeshOptimizerAndBuildRevisionPreserved() {
-        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4"))
-        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3.4"))
+        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3."))
+        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3."))
         assertTrue(BuildConfig.VERSION_CODE >= 16)
 
         // Preserve Phase 3.3.4-R1 player-to-vehicle OBB blocking

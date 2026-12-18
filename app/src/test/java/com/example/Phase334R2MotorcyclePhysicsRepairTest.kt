@@ -479,8 +479,8 @@ class Phase334R2MotorcyclePhysicsRepairTest {
     @Test
     fun buildRevisionMeshOptimizerAssetsAndOfflineIntegrityPreserved() {
         assertTrue(
-            "Build revision should remain on Phase 3.3.4+ repair lineage (actual=${BuildConfig.BUILD_REVISION})",
-            BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4")
+            "Build revision should remain on Phase 3.3+ lineage (actual=${BuildConfig.BUILD_REVISION})",
+            BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.")
         )
         assertTrue("Version code must be >= 15 (actual=${BuildConfig.VERSION_CODE})", BuildConfig.VERSION_CODE >= 15)
 

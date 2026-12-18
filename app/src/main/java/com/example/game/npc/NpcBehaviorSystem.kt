@@ -22,8 +22,10 @@ class NpcBehaviorSystem(
     var crosswalkCoordinator: NpcTrafficCrosswalkCoordinator? = null,
     var signalWalkQuery: ((Float, Float, Boolean) -> Boolean)? = null,
     val emotionSystem: NpcEmotionSystem? = null,
-    val memoryManager: NpcMemoryManager? = null
+    val memoryManager: NpcMemoryManager? = null,
+    val socialController: NpcSocialBehaviorController = NpcSocialBehaviorController()
 ) {
+    private val socialDirectiveScratch = NpcSocialDirective()
 
     /**
      * Evaluates one AI tick for [npc]. Supports variable staggered AI intervals ([aiDt]).
@@ -43,6 +45,9 @@ class NpcBehaviorSystem(
         }
         if (npc.memoryEventCooldownSec > 0f) {
             npc.memoryEventCooldownSec = (npc.memoryEventCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (npc.socialAvoidanceCooldownSec > 0f) {
+            npc.socialAvoidanceCooldownSec = (npc.socialAvoidanceCooldownSec - dt).coerceAtLeast(0f)
         }
         if (npc.state != NpcBehaviorState.RECOVER_IMPACT) {
             npc.impactMemoryRecorded = false
@@ -111,7 +116,9 @@ class NpcBehaviorSystem(
         }
 
         val personality = npc.identity.personality
-        val memorySnap = memoryManager?.getSnapshot(npc.identity)
+        // Phase 3.3.6: O(1) zero-allocation sync of cached 5-axis relationship state
+        memoryManager?.syncCachedSocialState(npc)
+        socialController.evaluateAmbientSocialReaction(npc, perception, socialDirectiveScratch)
 
         if (perception.oncomingVehicleThreat && npc.state != NpcBehaviorState.FLEE_DANGER) {
             npc.threatSourceX = perception.nearestVehicleX
@@ -180,46 +187,78 @@ class NpcBehaviorSystem(
                 npc.memoryEventCooldownSec = 4.5f
             }
             emotionSystem?.applyGameplayStimulus(npc, NpcEmotionalStimulus.PLAYER_SPRINT_CLOSE, severity = 0.85f)
-            if (npc.nextRand01() < personality.yieldToPlayerChance()) {
-                // Friendly / patient pedestrians politely sidestep
-                npc.transitionState(NpcBehaviorState.YIELD, npc.nextRandRange(0.85f, 1.35f))
+            if (npc.cachedFear >= NpcRelationshipSocialSpec.FEAR_AVOIDANCE_THRESHOLD ||
+                npc.nextRand01() < personality.yieldToPlayerChance()
+            ) {
+                // Fearful / friendly / patient pedestrians step aside smoothly
+                npc.transitionState(NpcBehaviorState.YIELD, npc.nextRandRange(0.95f, 1.45f))
             } else {
                 // Bold / assertive pedestrians hold their ground with a brief sharp look (non-violent)
                 npc.transitionState(NpcBehaviorState.REACT_PLAYER, npc.nextRandRange(0.75f, 1.2f))
             }
+        } else if (socialDirectiveScratch.reaction == NpcSocialReactionType.FEARFUL_FLEE_SPRINT) {
+            npc.threatSourceX = playerPos.x
+            npc.threatSourceZ = playerPos.z
+            npc.socialAvoidanceCooldownSec = NpcRelationshipSocialSpec.SOCIAL_AVOIDANCE_COOLDOWN_SEC
+            emotionSystem?.applySocialDirective(npc, socialDirectiveScratch)
+            npc.transitionState(NpcBehaviorState.FLEE_DANGER, socialDirectiveScratch.holdDurationSec)
+        } else if (socialDirectiveScratch.reaction == NpcSocialReactionType.FEARFUL_AVOID_STEP_BACK ||
+            socialDirectiveScratch.reaction == NpcSocialReactionType.HOSTILE_AVOID_DISTANCE
+        ) {
+            npc.threatSourceX = playerPos.x
+            npc.threatSourceZ = playerPos.z
+            npc.socialAvoidanceCooldownSec = NpcRelationshipSocialSpec.SOCIAL_AVOIDANCE_COOLDOWN_SEC
+            emotionSystem?.applySocialDirective(npc, socialDirectiveScratch)
+            npc.transitionState(NpcBehaviorState.YIELD, socialDirectiveScratch.holdDurationSec)
+        } else if (socialDirectiveScratch.reaction == NpcSocialReactionType.HOSTILE_GLARE) {
+            npc.threatSourceX = playerPos.x
+            npc.threatSourceZ = playerPos.z
+            npc.socialAvoidanceCooldownSec = NpcRelationshipSocialSpec.SOCIAL_AVOIDANCE_COOLDOWN_SEC
+            npc.reactionCooldownSec = personality.greetingCooldownSec()
+            emotionSystem?.applySocialDirective(npc, socialDirectiveScratch)
+            npc.transitionState(NpcBehaviorState.LOOK_AROUND, socialDirectiveScratch.holdDurationSec)
+        } else if (socialDirectiveScratch.reaction == NpcSocialReactionType.ASSISTANCE_READY_WAVE ||
+            socialDirectiveScratch.reaction == NpcSocialReactionType.WARM_RECOGNITION_GREET ||
+            socialDirectiveScratch.reaction == NpcSocialReactionType.POLITE_NOD_GREET
+        ) {
+            npc.reactionCooldownSec = maxOf(
+                personality.greetingCooldownSec(),
+                NpcRelationshipSocialSpec.AMBIENT_GREETING_COOLDOWN_SEC
+            )
+            emotionSystem?.applySocialDirective(npc, socialDirectiveScratch)
+            if (npc.cachedRecognizedPlayer && npc.memoryEventCooldownSec <= 0f) {
+                memoryManager?.recordInteraction(
+                    identity = npc.identity,
+                    eventType = NpcMemoryEventType.PLAYER_CALM_GREETING,
+                    districtName = npc.homeDistrict.displayName,
+                    intensity = 0.65f
+                )
+                npc.memoryEventCooldownSec = NpcRelationshipSocialSpec.POSITIVE_EVENT_REPEAT_COOLDOWN_SEC
+            }
+            npc.transitionState(NpcBehaviorState.REACT_PLAYER, socialDirectiveScratch.holdDurationSec)
         } else if (!perception.playerInVehicle &&
-            perception.playerDist < (personality.playerGreetingRadiusMeters() + when (memorySnap?.tier) {
-                NpcRelationshipTier.TRUSTED_ALLY -> 1.3f
-                NpcRelationshipTier.FRIENDLY -> 0.7f
-                else -> 0f
-            }) &&
+            perception.playerDist < personality.playerGreetingRadiusMeters() &&
             npc.reactionCooldownSec <= 0f &&
             (npc.state == NpcBehaviorState.STAND || npc.state == NpcBehaviorState.IDLE || npc.state == NpcBehaviorState.LOOK_AROUND)
         ) {
-            // Personality- and relationship-driven greeting vs cautious observation when player walks calmly nearby
+            // Unencountered stranger or guarded NPC calm approach evaluation
             npc.reactionCooldownSec = personality.greetingCooldownSec()
-            emotionSystem?.applyGameplayStimulus(
-                npc = npc,
-                stimulus = NpcEmotionalStimulus.PLAYER_CALM_APPROACH,
-                severity = 0.82f,
-                memorySnapshot = memorySnap
-            )
-            val greetingChance = when (memorySnap?.tier) {
-                NpcRelationshipTier.TRUSTED_ALLY -> (personality.playerGreetingChance() + 0.35f).coerceAtMost(0.98f)
-                NpcRelationshipTier.FRIENDLY -> (personality.playerGreetingChance() + 0.20f).coerceAtMost(0.95f)
-                NpcRelationshipTier.HOSTILE, NpcRelationshipTier.WARY -> 0.15f
-                else -> personality.playerGreetingChance()
+            if (socialDirectiveScratch.emotion != NpcEmotion.NEUTRAL) {
+                emotionSystem?.applySocialDirective(npc, socialDirectiveScratch)
+            } else {
+                emotionSystem?.applyGameplayStimulus(
+                    npc = npc,
+                    stimulus = NpcEmotionalStimulus.PLAYER_CALM_APPROACH,
+                    severity = 0.82f,
+                    memorySnapshot = null
+                )
             }
-            if (npc.nextRand01() < greetingChance && memorySnap?.tier?.isNegative() != true) {
-                if (memorySnap?.recognizedPlayer == true && npc.memoryEventCooldownSec <= 0f) {
-                    memoryManager?.recordInteraction(
-                        identity = npc.identity,
-                        eventType = NpcMemoryEventType.PLAYER_CALM_GREETING,
-                        districtName = npc.homeDistrict.displayName,
-                        intensity = 0.65f
-                    )
-                    npc.memoryEventCooldownSec = 10.0f
-                }
+            val greetingChance = if (npc.cachedTier.isNegative() || npc.cachedShouldAvoidPlayer) {
+                0.0f
+            } else {
+                personality.playerGreetingChance()
+            }
+            if (npc.nextRand01() < greetingChance) {
                 npc.transitionState(NpcBehaviorState.REACT_PLAYER, npc.nextRandRange(1.4f, 2.2f))
             } else {
                 npc.transitionState(NpcBehaviorState.LOOK_AROUND, npc.nextRandRange(1.0f, 1.8f))
@@ -355,8 +394,8 @@ class NpcBehaviorSystem(
 
             NpcBehaviorState.REACT_PLAYER -> {
                 npc.targetYawDeg = NpcNavigationSystem.yawTowardsDeg(npc.x, npc.z, playerPos.x, playerPos.z)
-                val isNegativeRel = memorySnap?.tier?.isNegative() == true
-                val isPositiveRel = memorySnap?.tier?.isPositive() == true
+                val isNegativeRel = npc.cachedTier.isNegative() || npc.cachedShouldAvoidPlayer
+                val isPositiveRel = npc.cachedTier.isPositive()
                 val warmWave = !isNegativeRel && (
                     isPositiveRel ||
                         (personality.clampedFriendliness >= 0.52f && personality.clampedAggression < 0.65f)
@@ -370,7 +409,7 @@ class NpcBehaviorSystem(
                 }
                 updateHeadGaze(npc, playerPos.x, playerPos.z, 1.55f)
                 controller.stepMovement(npc, dt, 0f, 0f, 0f, perception, vehicles, allowMove = false)
-                if (npc.stateTimerSec >= npc.stateDurationSec || perception.playerDist > 5.5f) {
+                if (npc.stateTimerSec >= npc.stateDurationSec || perception.playerDist > 8.0f) {
                     resumeAfterInterrupt(npc)
                 }
             }
@@ -646,7 +685,7 @@ class NpcBehaviorSystem(
         navSystem.enqueuePathRequest(npc.npcId, npc.positionVec(), goal, priority)
         npc.transitionState(
             if (npc.wantsToJog) NpcBehaviorState.JOG else NpcBehaviorState.WALK,
-            26f
+            npc.nextRandRange(20f, 32f)
         )
     }
 

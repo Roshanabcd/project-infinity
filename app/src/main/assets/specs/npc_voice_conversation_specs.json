@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "specId": "npc_voice_conversation_v1",
+  "revision": "PHASE-3.3.5-B",
+  "extendsSpecId": "npc_voice_dialogue_v1",
+  "offlineOnly": true,
+  "paidApisRequired": false,
+  "targetEngines": [
+    "android_infinity_engine",
+    "linux_godot4",
+    "windows_godot4"
+  ],
+  "hudEntryContract": {
+    "entryTriggerStyle": "COMPACT_MESSAGE_ICON",
+    "entryButtonTestTag": "npc_interact_button",
+    "entryButtonSizeDp": 52,
+    "minTouchTargetDp": 48,
+    "showIdentityInHudPrompt": false,
+    "showRelationshipInHudPrompt": false,
+    "autoActivateMicOnConversationOpen": false,
+    "requireExplicitAuthorizationPerConversation": true
+  },
+  "authorizationGates": [
+    "GAMEPLAY_PLAYING_SCREEN_ACTIVE",
+    "PLAYER_ON_FOOT_NOT_IN_VEHICLE",
+    "ACTIVE_NON_CLOSING_DIALOGUE_SESSION",
+    "VOICE_CONVERSATION_MODE_SELECTED",
+    "MICROPHONE_PERMISSION_GRANTED",
+    "CONVERSATION_MIC_EXPLICITLY_AUTHORIZED",
+    "NPC_NOT_SPEAKING_AND_ECHO_GUARD_CLEAR"
+  ],
+  "echoPrevention": {
+    "hardHalfDuplexMutex": true,
+    "postNpcSpeechEchoGuardSec": 0.38,
+    "bargeInInterruptEchoGuardSec": 0.22,
+    "selfEchoOverlapRejectThreshold": 0.72,
+    "selfEchoMinWordCount": 3,
+    "cancelMicBeforeNpcSpeech": true,
+    "stopNpcSpeechBeforeBargeInMic": true
+  },
+  "turnTiming": {
+    "maxListenWindowSec": 8.50,
+    "completeSilenceLengthMs": 1200,
+    "possiblyCompleteSilenceLengthMs": 900,
+    "minSpeechLengthMs": 350,
+    "clarificationResetSec": 5.00,
+    "autoTurnDefaultEnabled": false
+  },
+  "intentMatching": {
+    "minAcceptConfidence": 0.34,
+    "strongMatchConfidence": 0.62,
+    "ambiguityTieMargin": 0.08,
+    "exactLabelBonus": 0.95,
+    "ordinalSelectionConfidence": 0.92,
+    "intentKeywordWeight": 0.56,
+    "lexicalOverlapWeight": 0.34,
+    "entityMatchWeight": 0.28,
+    "personalityTieBreakBonus": 0.09,
+    "nBestRankDecay": 0.06
+  },
+  "voiceControlCommands": {
+    "cancelListening": [
+      "cancel",
+      "stop listening",
+      "never mind",
+      "nevermind",
+      "forget it",
+      "hold on",
+      "wait a second"
+    ],
+    "replayNpcLine": [
+      "repeat",
+      "say that again",
+      "what did you say",
+      "pardon",
+      "come again",
+      "replay"
+    ],
+    "switchToTextMode": [
+      "text mode",
+      "switch to text",
+      "silent mode",
+      "mute voice",
+      "use text"
+    ],
+    "endConversation": [
+      "goodbye",
+      "bye",
+      "see you",
+      "see ya",
+      "take care",
+      "got to go",
+      "gotta go",
+      "end conversation",
+      "leave now",
+      "later"
+    ]
+  },
+  "topicIntentKeywords": [
+    {
+      "topicKey": "APOLOGY",
+      "optionIds": ["opt_apologize"],
+      "categories": ["FOLLOW_UP"],
+      "keywords": ["sorry", "apologize", "apology", "apologies", "forgive", "my bad", "accident", "trouble", "excuse me", "didnt mean"]
+    },
+    {
+      "topicKey": "INTRODUCTION",
+      "optionIds": ["opt_introduce", "opt_greet_again"],
+      "categories": ["INTRODUCTION", "GREETING"],
+      "keywords": ["who are you", "your name", "introduce", "about yourself", "meet you", "hello", "hi there", "hey", "nice to meet"]
+    },
+    {
+      "topicKey": "OCCUPATION",
+      "optionIds": ["opt_occupation"],
+      "categories": ["OCCUPATION"],
+      "keywords": ["job", "work", "occupation", "living", "shift", "career", "craft", "busy", "what do you do", "day going"]
+    },
+    {
+      "topicKey": "DISTRICT",
+      "optionIds": ["opt_district"],
+      "categories": ["DISTRICT", "CASUAL"],
+      "keywords": ["district", "neighborhood", "area", "around here", "city", "town", "lately", "today", "holding up", "whats it like", "atmosphere"]
+    },
+    {
+      "topicKey": "DIRECTIONS",
+      "optionIds": ["opt_directions"],
+      "categories": ["DIRECTIONS"],
+      "keywords": ["directions", "landmark", "where is", "how do i get", "how do i reach", "point me", "way to", "nearby", "find", "lost", "visit", "map"]
+    },
+    {
+      "topicKey": "FOLLOWUP_WARM",
+      "optionIds": ["opt_followup_warm"],
+      "categories": ["FOLLOW_UP", "CASUAL"],
+      "keywords": ["respect", "great", "awesome", "nice", "love", "cool", "appreciate", "sounds good", "wonderful", "real craft", "atmosphere"]
+    },
+    {
+      "topicKey": "FOLLOWUP_DIRECT",
+      "optionIds": ["opt_followup_direct"],
+      "categories": ["FOLLOW_UP"],
+      "keywords": ["got it", "okay", "ok", "alright", "understood", "wont keep you", "shift", "quick", "fair enough", "sure"]
+    },
+    {
+      "topicKey": "CLOSING",
+      "optionIds": ["opt_farewell", "opt_done"],
+      "categories": ["CLOSING"],
+      "keywords": ["bye", "goodbye", "see you", "take care", "thanks", "thank you", "done", "end", "back to it", "gotta go", "later"]
+    }
+  ],
+  "fallbackPolicy": {
+    "requireGracefulTextFallback": true,
+    "keepBranchingButtonsAlwaysActive": true,
+    "allowOneTapSwitchToText": true,
+    "fallbackReasons": [
+      "PERMISSION_DENIED",
+      "OFFLINE_RECOGNIZER_UNAVAILABLE",
+      "RECOGNIZER_ERROR",
+      "HARDWARE_DISABLED"
+    ]
+  },
+  "platformBackends": {
+    "android": {
+      "permission": "android.permission.RECORD_AUDIO",
+      "hardwareFeatureRequired": false,
+      "manifestQuery": "android.speech.RecognitionService",
+      "primaryApi31Plus": "android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer (with EXTRA_PREFER_OFFLINE=true)",
+      "primaryApi24To30": "android.speech.SpeechRecognizer.createSpeechRecognizer (with EXTRA_PREFER_OFFLINE=true)",
+      "fallback": "Graceful silent/spoken Text-choice mode preserving all branching dialogue options and offline NPC TTS"
+    },
+    "linux": {
+      "permission": "Runtime PipeWire/PulseAudio capture opened strictly during active conversation turn",
+      "primary": "Godot 4 AudioEffectCapture -> local offline whisper.cpp or Vosk GDExtension recognizer",
+      "fallback": "Graceful Text-choice fallback preserving identical branching dialogue and DisplayServer TTS"
+    },
+    "windows": {
+      "permission": "Windows Microphone Privacy capability requested only during active conversation",
+      "primary": "Godot 4 AudioEffectCapture -> local Windows SAPI5 / OneCore offline recognizer or whisper.cpp GDExtension",
+      "fallback": "Graceful Text-choice fallback preserving identical branching dialogue and Windows SAPI5 TTS"
+    }
+  }
+}

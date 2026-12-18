@@ -468,7 +468,30 @@ data class NpcDialogueSession(
     val trustScore: Int = 25,
     val respectScore: Int = 25,
     val hostilityScore: Int = 0,
-    val memoryCue: String = ""
+    val fearScore: Int = 0,
+    val socialStanceLabel: String = "",
+    val assistanceAvailable: Boolean = false,
+    val memoryCue: String = "",
+    // Phase 3.3.5-A Offline NPC Voice Conversation fields
+    val voiceTimbreLabel: String = "",
+    val conversationMode: NpcConversationMode = NpcConversationMode.VOICE,
+    val isNpcSpeaking: Boolean = false,
+    val speechProgress: Float = 0f,
+    val voiceBackendLabel: String = "Offline Voice",
+    // Phase 3.3.5-B Offline Microphone Conversation fields
+    val conversationTurnState: NpcConversationTurnState = NpcConversationTurnState.IDLE,
+    val isMicListening: Boolean = false,
+    val isMicAuthorizedForSession: Boolean = false,
+    val hasMicPermission: Boolean = false,
+    val offlineSpeechAvailable: Boolean = false,
+    val speechBackendLabel: String = "Offline Speech",
+    val autoTurnEnabled: Boolean = false,
+    val micLevelRms: Float = 0f,
+    val echoGuardActive: Boolean = false,
+    val partialTranscript: String = "",
+    val lastSpokenTranscript: String = "",
+    val clarificationPrompt: String = "",
+    val micFallbackReason: MicFallbackReason = MicFallbackReason.NONE
 )
 
 /**

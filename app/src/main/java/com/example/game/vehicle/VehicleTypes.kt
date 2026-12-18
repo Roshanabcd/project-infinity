@@ -498,8 +498,20 @@ class VehicleInstance(
     var brakeInput: Float = 0f
     var smoothedThrottle: Float = 0f
     var smoothedBrake: Float = 0f
+    var filteredLongAccelMps2: Float = 0f
     var leanRateDegPerSec: Float = 0f
+    var postCollisionStabilizeTimerSec: Float = 0f
     var handbrakeActive: Boolean = true
+
+    // Phase 3.3.4-R8: Frame-rate-independent smoothed render pose (eliminates physics-vs-render jitter)
+    var renderPosition: Vec3 = spawnPosition
+    var renderYawDeg: Float = spawnYawDeg
+    var renderPitchDeg: Float = 0f
+    var renderRollDeg: Float = 0f
+    var renderLeanDeg: Float = 0f
+    var renderSteerAngleDeg: Float = 0f
+    val renderWheelCompression: FloatArray = FloatArray(4) { 0f }
+    var renderPoseInitialized: Boolean = false
 
     var headlightsOn: Boolean
         get() = appearance.headlightsEnabled
@@ -562,6 +574,87 @@ class VehicleInstance(
         else -> currentGear.toString()
     }
 
+    /**
+     * Immediately synchronizes the smoothed visual render pose to the sanitized physics pose
+     * (used on spawn, recovery, save restore, or teleports).
+     */
+    fun snapRenderPoseToPhysics() {
+        val px = if (position.x.isFinite()) position.x else spawnPosition.x
+        val py = if (position.y.isFinite()) position.y else spawnPosition.y
+        val pz = if (position.z.isFinite()) position.z else spawnPosition.z
+        renderPosition = Vec3(px, py, pz)
+        renderYawDeg = if (yawDeg.isFinite()) com.example.game.math.MathUtil.normalizeAngleDeg(yawDeg) else spawnYawDeg
+        renderPitchDeg = if (pitchDeg.isFinite()) pitchDeg else 0f
+        renderRollDeg = if (rollDeg.isFinite()) rollDeg else 0f
+        renderLeanDeg = if (leanDeg.isFinite()) leanDeg else 0f
+        renderSteerAngleDeg = if (steerAngleDeg.isFinite()) steerAngleDeg else 0f
+        for (i in 0 until 4) {
+            renderWheelCompression[i] = if (wheelCompression[i].isFinite()) wheelCompression[i] else 0f
+        }
+        renderPoseInitialized = true
+    }
+
+    /**
+     * Advances the visual render pose smoothly toward physics state using exponential damping,
+     * eliminating micro-jitter across 30/45/60 FPS while snapping cleanly across large teleports.
+     */
+    fun updateRenderPose(
+        dt: Float,
+        cfg: RenderSmoothingConfig = VehicleStabilitySpec.DEFAULT.render
+    ) {
+        val safeDt = dt.coerceIn(0f, 0.05f)
+        if (!renderPoseInitialized || safeDt <= 1e-6f) {
+            snapRenderPoseToPhysics()
+            return
+        }
+        val px = if (position.x.isFinite()) position.x else renderPosition.x
+        val py = if (position.y.isFinite()) position.y else renderPosition.y
+        val pz = if (position.z.isFinite()) position.z else renderPosition.z
+        val dx = px - renderPosition.x
+        val dy = py - renderPosition.y
+        val dz = pz - renderPosition.z
+        val jumpSq = dx * dx + dy * dy + dz * dz
+        if (jumpSq > cfg.teleportSnapDistanceMeters * cfg.teleportSnapDistanceMeters) {
+            snapRenderPoseToPhysics()
+            return
+        }
+
+        val targetYaw = if (yawDeg.isFinite()) com.example.game.math.MathUtil.normalizeAngleDeg(yawDeg) else renderYawDeg
+        val targetPitch = if (pitchDeg.isFinite()) pitchDeg else 0f
+        val targetRoll = if (rollDeg.isFinite()) rollDeg else 0f
+        val targetLean = if (leanDeg.isFinite()) leanDeg else 0f
+        val targetSteer = if (steerAngleDeg.isFinite()) steerAngleDeg else 0f
+
+        renderPosition = Vec3(
+            com.example.game.math.MathUtil.damp(renderPosition.x, px, cfg.positionRatePerSec, safeDt),
+            com.example.game.math.MathUtil.damp(renderPosition.y, py, cfg.verticalRatePerSec, safeDt),
+            com.example.game.math.MathUtil.damp(renderPosition.z, pz, cfg.positionRatePerSec, safeDt)
+        )
+        val yawDiff = kotlin.math.abs(com.example.game.math.MathUtil.normalizeAngleDeg(targetYaw - renderYawDeg))
+        if (yawDiff > cfg.microJitterAngleDeadzoneDeg || kotlin.math.abs(forwardSpeedMps) > 0.25f) {
+            renderYawDeg = com.example.game.math.MathUtil.dampAngleDeg(renderYawDeg, targetYaw, cfg.yawRatePerSec, safeDt)
+        }
+        val pitchDiff = kotlin.math.abs(targetPitch - renderPitchDeg)
+        if (pitchDiff > cfg.microJitterAngleDeadzoneDeg) {
+            renderPitchDeg = com.example.game.math.MathUtil.damp(renderPitchDeg, targetPitch, cfg.pitchRatePerSec, safeDt)
+        }
+        val rollDiff = kotlin.math.abs(targetRoll - renderRollDeg)
+        if (rollDiff > cfg.microJitterAngleDeadzoneDeg) {
+            renderRollDeg = com.example.game.math.MathUtil.damp(renderRollDeg, targetRoll, cfg.rollRatePerSec, safeDt)
+        }
+        renderLeanDeg = com.example.game.math.MathUtil.damp(renderLeanDeg, targetLean, cfg.rollRatePerSec, safeDt)
+        renderSteerAngleDeg = com.example.game.math.MathUtil.damp(renderSteerAngleDeg, targetSteer, cfg.steerRatePerSec, safeDt)
+        for (i in 0 until 4) {
+            val targetComp = if (wheelCompression[i].isFinite()) wheelCompression[i] else 0f
+            renderWheelCompression[i] = com.example.game.math.MathUtil.damp(
+                renderWheelCompression[i],
+                targetComp,
+                cfg.wheelCompressionRatePerSec,
+                safeDt
+            )
+        }
+    }
+
     fun resetToSpawn() {
         position = spawnPosition
         yawDeg = spawnYawDeg
@@ -575,9 +668,12 @@ class VehicleInstance(
         steerAngleDeg = 0f
         smoothedThrottle = 0f
         smoothedBrake = 0f
+        filteredLongAccelMps2 = 0f
         throttleInput = 0f
         brakeInput = 0f
         leanRateDegPerSec = 0f
+        postCollisionStabilizeTimerSec = 0f
+        for (i in 0 until 4) wheelCompression[i] = 0f
         currentGear = 1
         engineRpm = 0f
         handbrakeActive = true
@@ -593,6 +689,7 @@ class VehicleInstance(
             occupancyState = VehicleOccupancyState.PARKED
             driverNpcId = -1
         }
+        snapRenderPoseToPhysics()
     }
 }
 

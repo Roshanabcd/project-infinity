@@ -517,7 +517,7 @@ class WorldBuildContext(
     }
 
     fun addStreetFurnitureCluster(prefix: String, x: Float, groundY: Float, z: Float) {
-        // Fire hydrant
+        // Fire hydrant (solid cylinder footprint so vehicles & pedestrians cannot pass through)
         addMesh(
             id = "${prefix}_hydrant",
             meshType = MeshType.CYLINDER,
@@ -525,9 +525,9 @@ class WorldBuildContext(
             center = Vec3(x, groundY + 0.42f, z),
             scale = Vec3(0.32f, 0.84f, 0.32f),
             r = 0.88f, g = 0.20f, b = 0.18f,
-            castShadow = false, minLodLevel = 2, maxVisibleDist = 95f
+            solid = true, castShadow = false, minLodLevel = 2, maxVisibleDist = 95f
         )
-        // Trash bin nearby
+        // Trash bin nearby (solid metal cylinder footprint; fixes Realme 12X 5G motorcycle-into-bin defect)
         addMesh(
             id = "${prefix}_bin",
             meshType = MeshType.CYLINDER,
@@ -535,7 +535,7 @@ class WorldBuildContext(
             center = Vec3(x + 2.2f, groundY + 0.48f, z),
             scale = Vec3(0.46f, 0.96f, 0.46f),
             r = 0.26f, g = 0.42f, b = 0.34f,
-            castShadow = false, minLodLevel = 2, maxVisibleDist = 95f
+            solid = true, castShadow = false, minLodLevel = 2, maxVisibleDist = 95f
         )
     }
 
@@ -549,6 +549,7 @@ class WorldBuildContext(
             r = 0.82f, g = 0.84f, b = 0.88f,
             minLodLevel = 1, maxVisibleDist = 200f
         )
+        solidColliders.add(AABB(x - 0.15f, groundY, z - 0.15f, x + 0.15f, groundY + 9.0f, z + 0.15f, "${id}_pole"))
         addBox(
             id = "${id}_flag",
             texture = TextureType.SOLID_WHITE,
@@ -618,7 +619,7 @@ class WorldBuildContext(
                         minX = px - 0.14f, minY = gy, minZ = pz - 0.14f,
                         maxX = px + 0.14f, maxY = gy + 1.35f, maxZ = pz + 0.14f,
                         r = 0.65f, g = 0.48f, b = 0.30f,
-                        castShadow = false, minLodLevel = 1, maxVisibleDist = 140f
+                        solid = true, castShadow = false, minLodLevel = 1, maxVisibleDist = 140f
                     )
                 }
                 continue
@@ -782,8 +783,8 @@ class WorldBuildContext(
                 addBox("${deck.id}_rail_w_$i", TextureType.CONCRETE_CIVIC, sMinX, h, sMinZ, sMinX + 0.55f, h + 1.05f, sMaxZ, 0.82f, 0.82f, 0.84f, solid = true, castShadow = false)
                 addBox("${deck.id}_rail_e_$i", TextureType.CONCRETE_CIVIC, sMaxX - 0.55f, h, sMinZ, sMaxX, h + 1.05f, sMaxZ, 0.82f, 0.82f, 0.84f, solid = true, castShadow = false)
             }
-            // Support piers underneath elevated middle span
-            if (h > 1.8f && i % 3 == 1) {
+            // Support piers underneath full-height elevated span (never mid-ramp where low clearance blocks climbing vehicles)
+            if (h >= deck.deckHeight * 0.88f && i % 3 == 1) {
                 val px = (sMinX + sMaxX) * 0.5f
                 val pz = (sMinZ + sMaxZ) * 0.5f
                 addBox(

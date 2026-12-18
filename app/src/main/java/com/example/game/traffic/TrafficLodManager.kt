@@ -2,16 +2,15 @@ package com.example.game.traffic
 
 import com.example.game.math.MathUtil
 import com.example.game.math.Vec3
+import com.example.game.vehicle.VehicleStabilitySpec
 import kotlin.math.sqrt
 
 /**
  * 4-tier simulation and rendering LOD manager + camera frustum culler for autonomous traffic.
  *
- * Uses the exact engine camera forward convention (`fwd = (+sin(yaw), +cos(yaw))`).
- * - NEAR (<= 55m): Full VehiclePhysicsSystem, seated NPC driver, shadows, wheel suspension, 60Hz AI.
- * - MEDIUM (<= 115m): Smooth kinematic physics, seated NPC driver, wheels/lights, 30Hz AI.
- * - FAR (<= 215m): Low-poly LOD1 vehicle proxy, 15Hz AI, no shadows/driver draw.
- * - INACTIVE (> 215m or far off-camera): Lightweight cruise/despawn eligible.
+ * Uses the exact engine camera forward convention (`fwd = (+sin(yaw), +cos(yaw))`) with
+ * Phase 3.3.4-R8 distance hysteresis bands so vehicles near tier boundaries never oscillate
+ * between NEAR full-physics and MEDIUM kinematic modes.
  */
 class TrafficLodManager {
     companion object {
@@ -41,8 +40,9 @@ class TrafficLodManager {
 
         val camFwdX = MathUtil.sinDeg(cameraYawDeg)
         val camFwdZ = MathUtil.cosDeg(cameraYawDeg)
+        val tCfg = VehicleStabilitySpec.DEFAULT.traffic
 
-        // First compute distance & frustum visibility for all active entities
+        // First compute distance, frustum visibility, and hysteresis-stabilized LOD tier
         for (i in pool.indices) {
             val e = pool[i]
             if (!e.active) {
@@ -62,7 +62,7 @@ class TrafficLodManager {
             val distCam = sqrt(cdx * cdx + cdz * cdz)
             val inFrustum = if (distCam <= FRUSTUM_NEAR_ALWAYS_VISIBLE) {
                 true
-            } else if (distCam > FAR_MAX_DIST) {
+            } else if (distCam > tCfg.farLodExitMeters) {
                 false
             } else {
                 val dot = (cdx * camFwdX + cdz * camFwdZ) / distCam.coerceAtLeast(0.01f)
@@ -71,15 +71,24 @@ class TrafficLodManager {
             e.visibleInFrustum = inFrustum
             if (inFrustum) outCounts[0]++
 
+            val prevLod = e.lodLevel
+            val nearCutoff = if (prevLod == TrafficLodLevel.NEAR) tCfg.nearLodExitMeters else tCfg.nearLodEnterMeters
+            val medCutoff = if (prevLod == TrafficLodLevel.NEAR || prevLod == TrafficLodLevel.MEDIUM) {
+                tCfg.mediumLodExitMeters
+            } else {
+                tCfg.mediumLodEnterMeters
+            }
+            val farCutoff = if (prevLod != TrafficLodLevel.INACTIVE) tCfg.farLodExitMeters else tCfg.farLodEnterMeters
+
             e.lodLevel = when {
-                distPlayer <= NEAR_MAX_DIST -> TrafficLodLevel.NEAR
-                distPlayer <= MEDIUM_MAX_DIST -> TrafficLodLevel.MEDIUM
-                distPlayer <= FAR_MAX_DIST -> TrafficLodLevel.FAR
+                distPlayer <= nearCutoff -> TrafficLodLevel.NEAR
+                distPlayer <= medCutoff -> TrafficLodLevel.MEDIUM
+                distPlayer <= farCutoff -> TrafficLodLevel.FAR
                 else -> TrafficLodLevel.INACTIVE
             }
         }
 
-        // Enforce strict mobile CPU budget cap on NEAR full-physics vehicles (keep the closest ones NEAR)
+        // Enforce strict mobile CPU budget cap on NEAR full-physics vehicles with tie-break hysteresis
         var nearCount = 0
         for (i in pool.indices) {
             if (pool[i].active && pool[i].lodLevel == TrafficLodLevel.NEAR) nearCount++
@@ -87,7 +96,11 @@ class TrafficLodManager {
         if (nearCount > maxNearPhysicsVehicles) {
             val nearIndices = pool.indices
                 .filter { pool[it].active && pool[it].lodLevel == TrafficLodLevel.NEAR }
-                .sortedBy { pool[it].distanceToPlayer }
+                .sortedBy { idx ->
+                    val e = pool[idx]
+                    val alreadyPhysicsBonus = if (e.vehicle.physicsActive) 4.0f else 0f
+                    e.distanceToPlayer - alreadyPhysicsBonus
+                }
             for (k in maxNearPhysicsVehicles until nearIndices.size) {
                 pool[nearIndices[k]].lodLevel = TrafficLodLevel.MEDIUM
             }

@@ -562,8 +562,8 @@ class Phase334R5VehicleEngineAndRecoveryTest {
     @Test
     fun portableSpecParityPriorRepairsMeshOptimizerAndBuildRevisionPreserved() {
         // 1. Build revision (forward-compatible for Phase 3.3.4-R5+)
-        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3.4-R"))
-        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3.4-R"))
+        assertTrue(BuildConfig.BUILD_REVISION.startsWith("PHASE-3.3."))
+        assertTrue(BuildConfig.VERSION_NAME.startsWith("3.3."))
         assertTrue(BuildConfig.VERSION_CODE >= 18)
 
         // 2. Portable JSON & Markdown spec 1:1 parity across all 8 vehicle categories

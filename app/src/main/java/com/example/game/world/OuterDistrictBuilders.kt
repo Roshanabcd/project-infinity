@@ -185,7 +185,7 @@ object OuterDistrictBuilders {
         // Observation rail & brass viewpoint telescope
         ctx.addBox("overlook_rail_e", TextureType.WOOD_BENCH, -228.3f, peakY + 0.25f, -251f, -228f, peakY + 1.25f, -229f, 0.62f, 0.44f, 0.26f, solid = true)
         ctx.addBox("overlook_rail_s", TextureType.WOOD_BENCH, -251f, peakY + 0.25f, -228.3f, -229f, peakY + 1.25f, -228f, 0.62f, 0.44f, 0.26f, solid = true)
-        ctx.addMesh("overlook_scope", MeshType.CYLINDER, TextureType.METAL_INDUSTRIAL, Vec3(-230f, peakY + 1.15f, -230f), Vec3(0.28f, 1.6f, 0.28f), r = 0.88f, g = 0.72f, b = 0.26f)
+        ctx.addMesh("overlook_scope", MeshType.CYLINDER, TextureType.METAL_INDUSTRIAL, Vec3(-230f, peakY + 1.15f, -230f), Vec3(0.28f, 1.6f, 0.28f), r = 0.88f, g = 0.72f, b = 0.26f, solid = true)
 
         // Small Rural Village Cottages nestled near (-165, -165) & (-215, -155)
         val cottages = listOf(

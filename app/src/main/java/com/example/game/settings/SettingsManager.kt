@@ -1,6 +1,7 @@
 package com.example.game.settings
 
 import com.example.game.engine.DevicePerformanceTier
+import com.example.game.npc.NpcConversationMode
 import com.example.game.vehicle.DrivingControlPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -270,7 +271,10 @@ data class GameSettings(
     val adaptiveTrafficDensity: Boolean = true,
     val trafficAudioEnabled: Boolean = true,
     val showMapTrafficCongestion: Boolean = true,
-    val showTrafficDiagnostics: Boolean = false
+    val showTrafficDiagnostics: Boolean = false,
+    // Phase 3.3.5-A Offline NPC Voice Conversation Settings
+    val npcConversationMode: NpcConversationMode = NpcConversationMode.VOICE,
+    val npcVoiceVolume: Float = 0.90f
 ) {
     val effectiveSfxGain: Float get() = (masterVolume * sfxVolume).coerceIn(0f, 1f)
     val effectiveMusicGain: Float get() = (masterVolume * musicVolume).coerceIn(0f, 1f)
@@ -401,12 +405,14 @@ data class GameSettings(
         appendLine("  \"adaptiveTrafficDensity\": $adaptiveTrafficDensity,")
         appendLine("  \"trafficAudioEnabled\": $trafficAudioEnabled,")
         appendLine("  \"showMapTrafficCongestion\": $showMapTrafficCongestion,")
-        appendLine("  \"showTrafficDiagnostics\": $showTrafficDiagnostics")
+        appendLine("  \"showTrafficDiagnostics\": $showTrafficDiagnostics,")
+        appendLine("  \"npcConversationMode\": \"${npcConversationMode.name}\",")
+        appendLine("  \"npcVoiceVolume\": $npcVoiceVolume")
         append("}")
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 7
+        const val CURRENT_SCHEMA_VERSION = 8
 
         fun fromJsonString(raw: String): GameSettings? {
             val map = parseFlatJsonObject(raw) ?: return null
@@ -494,7 +500,11 @@ data class GameSettings(
                 adaptiveTrafficDensity = map["adaptiveTrafficDensity"]?.toBooleanStrictOrNull() ?: true,
                 trafficAudioEnabled = map["trafficAudioEnabled"]?.toBooleanStrictOrNull() ?: true,
                 showMapTrafficCongestion = map["showMapTrafficCongestion"]?.toBooleanStrictOrNull() ?: true,
-                showTrafficDiagnostics = map["showTrafficDiagnostics"]?.toBooleanStrictOrNull() ?: false
+                showTrafficDiagnostics = map["showTrafficDiagnostics"]?.toBooleanStrictOrNull() ?: false,
+                npcConversationMode = runCatching {
+                    NpcConversationMode.valueOf(map["npcConversationMode"] ?: NpcConversationMode.VOICE.name)
+                }.getOrDefault(NpcConversationMode.VOICE),
+                npcVoiceVolume = (map["npcVoiceVolume"]?.toFloatOrNull() ?: 0.90f).coerceIn(0f, 1f)
             )
         }
     }

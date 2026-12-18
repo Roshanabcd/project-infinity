@@ -270,6 +270,8 @@ class TrafficVehicleEntity(
 
     // Incident, collision & stuck recovery tracking
     var incidentRecoveryTimerSec: Float = 0f
+    var collisionGraceTimerSec: Float = 0f
+    var prevDesiredSteerNorm: Float = 0f
     var stuckTimerSec: Float = 0f
     var reverseRecoverTimerSec: Float = 0f
     var lastProgressPos: Vec3 = Vec3.ZERO
@@ -315,6 +317,8 @@ class TrafficVehicleEntity(
         parkingWaitSec = 0f
         parkingCruiseCooldownSec = 18f
         incidentRecoveryTimerSec = 0f
+        collisionGraceTimerSec = 0f
+        prevDesiredSteerNorm = 0f
         stuckTimerSec = 0f
         reverseRecoverTimerSec = 0f
         deadlockYieldBoost = 0f

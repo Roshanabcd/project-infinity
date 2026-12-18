@@ -31,9 +31,15 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.game.npc.DialogueMood
 import com.example.game.npc.DialogueTopicCategory
+import com.example.game.npc.NpcConversationMode
 import com.example.game.npc.NpcDialogueOptionUi
 import com.example.game.npc.NpcDialogueSession
 import com.example.game.npc.NpcEmotion
@@ -69,10 +76,10 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 /**
- * Phase 3.3.2 Responsive Mobile Branching Dialogue Interface:
- * - Sits cleanly at bottom-center in landscape so the conversing 3D NPC remains clearly visible
- * - Displays identity header (Name, LOCAL badge, Occupation, District), live mood & temperament pill
- * - Animates smoothly between conversation turns with player-choice echo and spoken NPC line
+ * Phase 3.3.2–3.3.5-A Responsive Mobile Voice & Branching Dialogue Interface:
+ * - Exclusively displays NPC identity (Name, LOCAL badge, Occupation, District) and relationship details
+ * - Provides a touch-friendly (>= 48dp) Voice / Text conversation mode switcher and Replay/Stop control
+ * - Synchronizes live offline speaking status, voice timbre label, and speech progress with dialogue turns
  * - Renders touch-friendly (>= 48dp) selectable branching dialogue options in a responsive 2-column grid
  */
 @Composable
@@ -80,6 +87,12 @@ fun NpcBranchingDialogueCard(
     session: NpcDialogueSession,
     onSelectOption: (String) -> Unit,
     onClose: () -> Unit,
+    onSetConversationMode: (NpcConversationMode) -> Unit = {},
+    onReplayVoice: () -> Unit = {},
+    onStopVoice: () -> Unit = {},
+    onRequestMicListening: () -> Unit = {},
+    onCancelMicListening: () -> Unit = {},
+    onToggleAutoTurn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val moodColor = emotionOrMoodAccentColor(session.emotion, session.mood)
@@ -247,7 +260,191 @@ fun NpcBranchingDialogueCard(
                 }
             }
 
-            // Compact memory recognition cue or opening background context line
+            // 1b. Voice / Text Mode Selector + Offline Voice Playback Status & Replay/Stop Control
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("npc_dialogue_voice_bar"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Segmented Voice / Text mode toggle (>= 48dp touch targets)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ObsidianSurface.copy(alpha = 0.85f))
+                        .border(1.dp, BorderSubtle.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val voiceSelected = session.conversationMode == NpcConversationMode.VOICE
+                    val voiceCd = stringResource(R.string.cd_dialogue_mode_voice)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (voiceSelected) ElectricCyan.copy(alpha = 0.22f) else Color.Transparent)
+                            .border(
+                                width = if (voiceSelected) 1.dp else 0.dp,
+                                color = if (voiceSelected) ElectricCyan else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onSetConversationMode(NpcConversationMode.VOICE) }
+                            .padding(horizontal = 10.dp)
+                            .semantics { contentDescription = voiceCd }
+                            .testTag("npc_dialogue_mode_voice"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = if (voiceSelected) ElectricCyan else TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.npc_mode_voice),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (voiceSelected) ElectricCyan else TextSecondary
+                        )
+                    }
+
+                    val textSelected = session.conversationMode == NpcConversationMode.TEXT
+                    val textCd = stringResource(R.string.cd_dialogue_mode_text)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (textSelected) SolarAmber.copy(alpha = 0.22f) else Color.Transparent)
+                            .border(
+                                width = if (textSelected) 1.dp else 0.dp,
+                                color = if (textSelected) SolarAmber else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onSetConversationMode(NpcConversationMode.TEXT) }
+                            .padding(horizontal = 10.dp)
+                            .semantics { contentDescription = textCd }
+                            .testTag("npc_dialogue_mode_text"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.TextFields,
+                            contentDescription = null,
+                            tint = if (textSelected) SolarAmber else TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.npc_mode_text),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (textSelected) SolarAmber else TextSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Live voice timbre + speaking indicator
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("npc_dialogue_speaking_indicator"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    val statusLine = when {
+                        session.conversationMode == NpcConversationMode.TEXT ->
+                            stringResource(R.string.npc_voice_silent_mode)
+                        session.isNpcSpeaking ->
+                            if (session.voiceTimbreLabel.isNotEmpty()) {
+                                "Speaking · ${session.voiceTimbreLabel}"
+                            } else {
+                                stringResource(R.string.npc_voice_speaking)
+                            }
+                        session.voiceTimbreLabel.isNotEmpty() -> session.voiceTimbreLabel
+                        else -> session.voiceBackendLabel
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (session.conversationMode == NpcConversationMode.VOICE) {
+                            Icon(
+                                imageVector = Icons.Default.VolumeUp,
+                                contentDescription = null,
+                                tint = if (session.isNpcSpeaking) HealthEmerald else TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = statusLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (session.isNpcSpeaking) HealthEmerald else TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (session.conversationMode == NpcConversationMode.VOICE && session.isNpcSpeaking) {
+                        LinearProgressIndicator(
+                            progress = { session.speechProgress.coerceIn(0.05f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp)),
+                            color = HealthEmerald,
+                            trackColor = BorderSubtle.copy(alpha = 0.45f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Replay or Stop spoken utterance (>= 48dp touch target)
+                val replayOrStopCd = if (session.isNpcSpeaking) {
+                    stringResource(R.string.cd_stop_npc_voice)
+                } else {
+                    stringResource(R.string.cd_replay_npc_voice)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (session.isNpcSpeaking) SolarAmber.copy(alpha = 0.20f) else GlassOverlay
+                        )
+                        .border(
+                            1.dp,
+                            if (session.isNpcSpeaking) SolarAmber else BorderSubtle,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            if (session.isNpcSpeaking) onStopVoice() else onReplayVoice()
+                        }
+                        .semantics { contentDescription = replayOrStopCd }
+                        .testTag("npc_dialogue_voice_replay_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (session.isNpcSpeaking) Icons.Default.Stop else Icons.Default.Replay,
+                        contentDescription = replayOrStopCd,
+                        tint = if (session.isNpcSpeaking) SolarAmber else ElectricCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // 1c. Phase 3.3.5-B Offline Microphone Conversation Controls (VOICE mode only, non-closing)
+            if (session.conversationMode == NpcConversationMode.VOICE && !session.isClosing) {
+                NpcVoiceMicControlBar(
+                    session = session,
+                    onRequestMicListening = onRequestMicListening,
+                    onCancelMicListening = onCancelMicListening,
+                    onToggleAutoTurn = onToggleAutoTurn,
+                    onSwitchToTextMode = { onSetConversationMode(NpcConversationMode.TEXT) }
+                )
+            }
+
+            // Compact memory recognition cue or opening background context line (inside conversation only)
             val contextSubline = when {
                 session.memoryCue.isNotEmpty() -> session.memoryCue
                 session.turnIndex == 0 && session.backgroundSummary.isNotEmpty() -> session.backgroundSummary
@@ -262,6 +459,11 @@ fun NpcBranchingDialogueCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("npc_dialogue_memory_cue")
                 )
+            }
+
+            // Phase 3.3.6 Compact 5-axis relationship telemetry strip (strictly inside conversation UI)
+            if (session.recognizedPlayer || session.fearScore >= 20 || session.hostilityScore >= 20) {
+                NpcRelationshipAxisStrip(session = session)
             }
 
             // 2. Spoken Turn Content with Smooth Turn Transition
@@ -370,6 +572,66 @@ private fun DialogueOptionPill(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun NpcRelationshipAxisStrip(session: NpcDialogueSession) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(ObsidianSurface.copy(alpha = 0.62f))
+            .border(1.dp, BorderSubtle.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .testTag("npc_dialogue_relationship_metrics"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RelationshipMetricChip(label = "FRD", value = session.friendshipScore, accent = HealthEmerald)
+        RelationshipMetricChip(label = "TRS", value = session.trustScore, accent = ElectricCyan)
+        RelationshipMetricChip(label = "RSP", value = session.respectScore, accent = SolarAmber)
+        if (session.fearScore >= 15) {
+            RelationshipMetricChip(label = "FEAR", value = session.fearScore, accent = Color(0xFFF59E0B))
+        }
+        if (session.hostilityScore >= 15) {
+            RelationshipMetricChip(label = "HOST", value = session.hostilityScore, accent = StaminaExhausted)
+        }
+        if (session.socialStanceLabel.isNotEmpty()) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = session.socialStanceLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RelationshipMetricChip(
+    label: String,
+    value: Int,
+    accent: Color
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary,
+            maxLines = 1
+        )
+        Text(
+            text = value.coerceIn(0, 100).toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = accent,
+            maxLines = 1
         )
     }
 }

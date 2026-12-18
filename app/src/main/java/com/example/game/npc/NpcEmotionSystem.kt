@@ -103,14 +103,24 @@ class NpcEmotionSystem {
 
             NpcEmotionalStimulus.PLAYER_CALM_APPROACH -> {
                 val tier = if (memorySnapshot?.recognizedPlayer == true) memorySnapshot.tier else null
+                val stance = if (memorySnapshot?.recognizedPlayer == true) memorySnapshot.socialStance else null
                 when {
+                    stance == NpcSocialStance.FEARFUL_AVOIDANT -> {
+                        val fear = (0.58f + (memorySnapshot?.metrics?.fear ?: 45f) / 100f * 0.34f).coerceIn(0.50f, 0.94f)
+                        setEmotionTarget(npc, NpcEmotion.FEAR, fear, holdSec = 4.4f)
+                        triggerGesture(npc, NpcBodyGesture.DEFENSIVE_RECOIL, 1.35f)
+                    }
                     tier == NpcRelationshipTier.HOSTILE -> {
                         val anger = (0.64f + p.clampedAggression * 0.24f) * sev
                         setEmotionTarget(npc, NpcEmotion.ANGER, anger, holdSec = 4.6f)
                         triggerGesture(npc, NpcBodyGesture.EMPHATIC_TALK, 1.4f)
                     }
                     tier == NpcRelationshipTier.WARY -> {
-                        val emo = if (p.clampedConfidence < 0.48f) NpcEmotion.FEAR else NpcEmotion.SURPRISE
+                        val emo = if ((memorySnapshot?.metrics?.fear ?: 0f) >= 34f || p.clampedConfidence < 0.48f) {
+                            NpcEmotion.FEAR
+                        } else {
+                            NpcEmotion.SURPRISE
+                        }
                         setEmotionTarget(npc, emo, 0.54f * sev, holdSec = 3.8f)
                         triggerGesture(npc, NpcBodyGesture.LOOK_CURIOUS, 1.35f)
                     }
@@ -191,12 +201,31 @@ class NpcEmotionSystem {
         val p = npc.identity.personality
         val tone = p.interactionTone()
         val relTier = if (memorySnapshot?.recognizedPlayer == true) memorySnapshot.tier else null
+        val relStance = if (memorySnapshot?.recognizedPlayer == true) memorySnapshot.socialStance else null
 
         val resolvedEmotion: NpcEmotion
         val resolvedIntensity: Float
         val resolvedGesture: NpcBodyGesture
 
         when {
+            turn.nodeId == NpcDialogueEngine.NODE_REASSURE -> {
+                if ((memorySnapshot?.metrics?.fear ?: 0f) >= NpcRelationshipSocialSpec.FEAR_AVOIDANCE_THRESHOLD) {
+                    resolvedEmotion = NpcEmotion.SURPRISE
+                    resolvedIntensity = 0.36f
+                    resolvedGesture = NpcBodyGesture.LOOK_CURIOUS
+                } else {
+                    resolvedEmotion = NpcEmotion.HAPPINESS
+                    resolvedIntensity = 0.52f
+                    resolvedGesture = NpcBodyGesture.NOD_AGREE
+                }
+            }
+
+            turn.nodeId == NpcDialogueEngine.NODE_ASSISTANCE -> {
+                resolvedEmotion = NpcEmotion.HAPPINESS
+                resolvedIntensity = (0.62f + p.clampedFriendliness * 0.24f).coerceIn(0.55f, 0.92f)
+                resolvedGesture = NpcBodyGesture.OPEN_TALK
+            }
+
             turn.nodeId == NpcDialogueEngine.NODE_APOLOGY -> {
                 if (relTier == NpcRelationshipTier.HOSTILE) {
                     resolvedEmotion = NpcEmotion.ANGER
@@ -217,6 +246,12 @@ class NpcEmotionSystem {
                 resolvedEmotion = NpcEmotion.ANGER
                 resolvedIntensity = (0.68f + p.clampedAggression * 0.24f).coerceIn(0.60f, 0.94f)
                 resolvedGesture = NpcBodyGesture.EMPHATIC_TALK
+            }
+
+            isOpening && relStance == NpcSocialStance.FEARFUL_AVOIDANT -> {
+                resolvedEmotion = NpcEmotion.FEAR
+                resolvedIntensity = (0.58f + (memorySnapshot?.metrics?.fear ?: 45f) / 100f * 0.32f).coerceIn(0.52f, 0.92f)
+                resolvedGesture = NpcBodyGesture.DEFENSIVE_RECOIL
             }
 
             isOpening && relTier == NpcRelationshipTier.TRUSTED_ALLY -> {
@@ -372,6 +407,18 @@ class NpcEmotionSystem {
     }
 
     /**
+     * Zero-allocation ambient social emotion/gesture trigger called from [NpcBehaviorSystem].
+     */
+    fun applySocialDirective(npc: NpcInstance, directive: NpcSocialDirective) {
+        if (directive.emotion == NpcEmotion.NEUTRAL && directive.gesture == NpcBodyGesture.NONE) return
+        val holdSec = maxOf(directive.holdDurationSec + 1.8f, 3.2f)
+        setEmotionTarget(npc, directive.emotion, directive.emotionIntensity, holdSec)
+        if (directive.gesture != NpcBodyGesture.NONE) {
+            triggerGesture(npc, directive.gesture, directive.gesture.defaultDurationSec)
+        }
+    }
+
+    /**
      * Direct emotion target setter with defensive finite clamping and smooth transition initiation.
      */
     fun setEmotionTarget(
@@ -424,7 +471,8 @@ class NpcEmotionSystem {
         npc: NpcInstance,
         dt: Float,
         playerPos: Vec3,
-        playerInVehicle: Boolean
+        playerInVehicle: Boolean,
+        voiceLipSyncAmplitude: Float? = null
     ) {
         if (!npc.active) return
         val safeDt = dt.coerceIn(0f, 0.1f)
@@ -499,7 +547,7 @@ class NpcEmotionSystem {
         updateEyeContactAndHeadMotion(npc, es, safeDt, playerPos, playerInVehicle)
 
         // 5. Compute smooth target facial expression parameters & interpolate
-        updateFacialExpressionTargets(npc, es, safeDt)
+        updateFacialExpressionTargets(npc, es, safeDt, voiceLipSyncAmplitude)
 
         // 6. Compute strictly clamped anatomical posture overlay & interpolate
         updatePostureOverlay(npc, es, safeDt)
@@ -679,7 +727,8 @@ class NpcEmotionSystem {
     private fun updateFacialExpressionTargets(
         npc: NpcInstance,
         es: NpcEmotionState,
-        dt: Float
+        dt: Float,
+        voiceLipSyncAmplitude: Float? = null
     ) {
         val k = es.intensity.coerceIn(0f, 1f)
 
@@ -734,17 +783,22 @@ class NpcEmotionSystem {
             }
         }
 
-        // Gentle speech lip articulation when actively talking in conversation or social chat
-        val isSpeaking = (npc.isInteractingWithPlayer && npc.interactionTimerSec < 2.25f) ||
-            npc.animState == AnimationState.NPC_TALK
-        val speechTarget = if (isSpeaking) {
-            val cadence = 0.5f + 0.5f * sin(es.microMotionClockSec * 11.5f) *
-                (0.65f + 0.35f * sin(es.microMotionClockSec * 4.7f))
-            (0.14f + cadence * 0.34f).coerceIn(0f, 0.52f)
+        // Speech lip articulation synchronized with live offline voice playback when conversing,
+        // falling back to natural gentle cadence during Text mode or ambient social chat
+        val speechTarget = if (npc.isInteractingWithPlayer && voiceLipSyncAmplitude != null) {
+            voiceLipSyncAmplitude.coerceIn(0f, 0.55f)
         } else {
-            0f
+            val isSpeaking = (npc.isInteractingWithPlayer && npc.interactionTimerSec < 2.25f) ||
+                npc.animState == AnimationState.NPC_TALK
+            if (isSpeaking) {
+                val cadence = 0.5f + 0.5f * sin(es.microMotionClockSec * 11.5f) *
+                    (0.65f + 0.35f * sin(es.microMotionClockSec * 4.7f))
+                (0.14f + cadence * 0.34f).coerceIn(0f, 0.52f)
+            } else {
+                0f
+            }
         }
-        val speechAlpha = 1f - exp(-dt * 12f)
+        val speechAlpha = 1f - exp(-dt * 14f)
         es.speechEnvelope = (es.speechEnvelope + (speechTarget - es.speechEnvelope) * speechAlpha).coerceIn(0f, 0.55f)
         targetMouthOpen = maxOf(targetMouthOpen, es.speechEnvelope).coerceIn(0f, 1f)
 

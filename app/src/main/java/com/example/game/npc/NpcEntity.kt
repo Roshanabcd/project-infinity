@@ -78,6 +78,21 @@ class NpcInstance(val poolSlot: Int) {
     var interactionTimerSec: Float = 0f
     var interactionGesture: DialogueGesture = DialogueGesture.WAVE
 
+    // Phase 3.3.6 O(1) zero-allocation cached 5-axis relationship & social stance fields
+    var cachedMemoryVersion: Long = -1L
+    var cachedIdentityId: String = ""
+    var cachedTier: NpcRelationshipTier = NpcRelationshipTier.STRANGER
+    var cachedSocialStance: NpcSocialStance = NpcSocialStance.POLITE_ACQUAINTANCE
+    var cachedFriendship: Float = NpcRelationshipSocialSpec.DEFAULT_FRIENDSHIP
+    var cachedTrust: Float = NpcRelationshipSocialSpec.DEFAULT_TRUST
+    var cachedRespect: Float = NpcRelationshipSocialSpec.DEFAULT_RESPECT
+    var cachedFear: Float = NpcRelationshipSocialSpec.DEFAULT_FEAR
+    var cachedHostility: Float = NpcRelationshipSocialSpec.DEFAULT_HOSTILITY
+    var cachedRecognizedPlayer: Boolean = false
+    var cachedCanOfferAssistance: Boolean = false
+    var cachedShouldAvoidPlayer: Boolean = false
+    var socialAvoidanceCooldownSec: Float = 0f
+
     // Procedural gaze, emotion, expression & animation state
     val emotionState: NpcEmotionState = NpcEmotionState()
     var headLookYawDeg: Float = 0f
@@ -184,6 +199,19 @@ class NpcInstance(val poolSlot: Int) {
         pausedActivitySnapshot = null
         interactionTimerSec = 0f
         interactionGesture = DialogueGesture.WAVE
+        cachedMemoryVersion = -1L
+        cachedIdentityId = ""
+        cachedTier = NpcRelationshipTier.STRANGER
+        cachedSocialStance = NpcSocialStance.POLITE_ACQUAINTANCE
+        cachedFriendship = NpcRelationshipSocialSpec.DEFAULT_FRIENDSHIP
+        cachedTrust = NpcRelationshipSocialSpec.DEFAULT_TRUST
+        cachedRespect = NpcRelationshipSocialSpec.DEFAULT_RESPECT
+        cachedFear = NpcRelationshipSocialSpec.DEFAULT_FEAR
+        cachedHostility = NpcRelationshipSocialSpec.DEFAULT_HOSTILITY
+        cachedRecognizedPlayer = false
+        cachedCanOfferAssistance = false
+        cachedShouldAvoidPlayer = false
+        socialAvoidanceCooldownSec = 0f
 
         headLookYawDeg = 0f
         headLookPitchDeg = 0f
@@ -237,6 +265,19 @@ class NpcInstance(val poolSlot: Int) {
         lastImpactSpeedMps = 0f
         hasEscapeHeading = false
         interactionGesture = DialogueGesture.WAVE
+        cachedMemoryVersion = -1L
+        cachedIdentityId = ""
+        cachedTier = NpcRelationshipTier.STRANGER
+        cachedSocialStance = NpcSocialStance.POLITE_ACQUAINTANCE
+        cachedFriendship = NpcRelationshipSocialSpec.DEFAULT_FRIENDSHIP
+        cachedTrust = NpcRelationshipSocialSpec.DEFAULT_TRUST
+        cachedRespect = NpcRelationshipSocialSpec.DEFAULT_RESPECT
+        cachedFear = NpcRelationshipSocialSpec.DEFAULT_FEAR
+        cachedHostility = NpcRelationshipSocialSpec.DEFAULT_HOSTILITY
+        cachedRecognizedPlayer = false
+        cachedCanOfferAssistance = false
+        cachedShouldAvoidPlayer = false
+        socialAvoidanceCooldownSec = 0f
         emotionState.reset(0, NpcPersonalityTraits.NEUTRAL)
         active = false
         npcId = -1

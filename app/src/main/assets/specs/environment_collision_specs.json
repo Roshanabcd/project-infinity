@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "specId": "vehicle_environment_collision_v1",
+  "revision": "PHASE-3.3.4-R9",
+  "coordinateSystem": {
+    "upAxis": "+Y",
+    "forwardAxis": "+Z",
+    "leftAxis": "+X",
+    "units": "meters",
+    "angles": "degrees"
+  },
+  "targetRuntimes": [
+    "Android (InfinityEngine Kotlin/OpenGL ES 3.0)",
+    "Linux (Godot 4 StaticBody3D / VehicleBody3D)",
+    "Windows (Godot 4 StaticBody3D / VehicleBody3D)"
+  ],
+  "subStepping": {
+    "maxDisplacementPerSubStepMeters": 0.22,
+    "minSubSteps": 1,
+    "maxSubSteps": 14,
+    "maxFrameDtSeconds": 0.05
+  },
+  "obbStaticSolver": {
+    "maxSolverIterations": 4,
+    "positionalSlopMeters": 0.004,
+    "separationPaddingMeters": 0.012,
+    "lowObstacleBlockMinHeightMeters": 0.24,
+    "queryMarginMeters": 2.6,
+    "postVehicleCollisionReclampIterations": 2,
+    "maxPenetrationToleranceMeters": 0.02
+  },
+  "impactResponse": {
+    "restitutionLowSpeed": 0.04,
+    "restitutionMidSpeed": 0.08,
+    "restitutionHighSpeed": 0.12,
+    "restitutionLowSpeedThresholdMps": 5.0,
+    "restitutionHighSpeedThresholdMps": 15.0,
+    "wallSlideFriction": 0.24,
+    "minYawDeflectionSpeedMps": 1.6,
+    "maxStaticYawImpulseDegPerSec": 48.0,
+    "postStaticCollisionStabilizeSec": 0.65,
+    "glancingDamageMinWeight": 0.35,
+    "minImpactAudioSpeedMps": 2.4,
+    "staticDamageCooldownSec": 0.25
+  },
+  "terrainTraversal": {
+    "curbMaxStepUpMeters": 0.24,
+    "bridgeRampMaxStepUpMeters": 0.42,
+    "bridgeDeckFollowMarginMeters": 0.35,
+    "maxWheelGroundPenetrationMeters": 0.0,
+    "maxCornerHeightDeltaMeters": 0.32,
+    "deepWaterStopDamping": 0.18
+  },
+  "solidPropClasses": [
+    {
+      "id": "building_structure",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 2.5,
+      "godotLayer": 1,
+      "description": "Commercial towers, apartments, suburban houses, shops, civic halls, hospitals, warehouses, cottages, kiosks"
+    },
+    {
+      "id": "perimeter_wall_fence",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 0.95,
+      "godotLayer": 1,
+      "description": "World perimeter seawalls/barriers, suburban fences, observation deck & pier railings"
+    },
+    {
+      "id": "tree_trunk",
+      "solid": true,
+      "colliderShape": "cylinder_aabb_trunk_only",
+      "minHeightMeters": 2.0,
+      "godotLayer": 1,
+      "description": "Broadleaf, pine, and palm tree trunks only; overhead foliage canopies remain non-solid"
+    },
+    {
+      "id": "streetlight_pole",
+      "solid": true,
+      "colliderShape": "cylinder_aabb",
+      "minHeightMeters": 5.0,
+      "godotLayer": 1,
+      "description": "Streetlight vertical poles (0.30m footprint); overhanging lamp arms remain non-solid"
+    },
+    {
+      "id": "traffic_light_post",
+      "solid": true,
+      "colliderShape": "cylinder_aabb",
+      "minHeightMeters": 4.5,
+      "godotLayer": 1,
+      "description": "Signalized intersection traffic light posts (0.30m footprint)"
+    },
+    {
+      "id": "flagpole",
+      "solid": true,
+      "colliderShape": "cylinder_aabb",
+      "minHeightMeters": 6.0,
+      "godotLayer": 1,
+      "description": "Civic flagpoles (0.30m footprint); animated overhead flags remain non-solid"
+    },
+    {
+      "id": "trail_milepost",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 1.0,
+      "godotLayer": 1,
+      "description": "Countryside dirt-trail wooden milepost markers (0.28m footprint)"
+    },
+    {
+      "id": "street_bench",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 0.45,
+      "godotLayer": 1,
+      "description": "Park and bus-stop seating benches (0.52m tall)"
+    },
+    {
+      "id": "trash_bin",
+      "solid": true,
+      "colliderShape": "cylinder_aabb",
+      "minHeightMeters": 0.85,
+      "godotLayer": 1,
+      "description": "Sidewalk metal trash bins (0.46m x 0.96m x 0.46m footprint)"
+    },
+    {
+      "id": "fire_hydrant",
+      "solid": true,
+      "colliderShape": "cylinder_aabb",
+      "minHeightMeters": 0.75,
+      "godotLayer": 1,
+      "description": "Sidewalk fire hydrants (0.32m x 0.84m x 0.32m footprint)"
+    },
+    {
+      "id": "bus_stop_shelter",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 0.52,
+      "godotLayer": 1,
+      "description": "Bus stop glass back wall and seating bench; overhead shelter roof remains clear above 2.55m"
+    },
+    {
+      "id": "bridge_guardrail_pier",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 0.95,
+      "godotLayer": 1,
+      "description": "Continuous elevated bridge concrete side guardrails and under-deck support piers"
+    },
+    {
+      "id": "rock_container_prop",
+      "solid": true,
+      "colliderShape": "aabb",
+      "minHeightMeters": 0.80,
+      "godotLayer": 1,
+      "description": "Granite boulders, shipping containers, silos, crane legs, fuel pumps, canopy columns, playground towers & slides, fountain rim, overlook telescope"
+    }
+  ],
+  "nonSolidVisualExclusions": [
+    "foliage_canopy",
+    "bush_cluster",
+    "grass_clump",
+    "flower_bed_ornamental",
+    "flower_foliage",
+    "road_marking",
+    "overhead_canopy_awning",
+    "overhead_sign_banner",
+    "sidewalk_walkable_curb"
+  ],
+  "categories": {
+    "SPORTS_CAR": {
+      "halfWidth": 0.99,
+      "halfLength": 2.31,
+      "height": 1.26,
+      "centerZ": 0.023,
+      "curbClimbMaxMeters": 0.22,
+      "staticRestitutionScale": 1.0,
+      "staticYawDeflectionScale": 0.95
+    },
+    "LUXURY_SEDAN": {
+      "halfWidth": 0.97,
+      "halfLength": 2.46,
+      "height": 1.46,
+      "centerZ": 0.032,
+      "curbClimbMaxMeters": 0.24,
+      "staticRestitutionScale": 0.95,
+      "staticYawDeflectionScale": 0.88
+    },
+    "COMPACT_HATCHBACK": {
+      "halfWidth": 0.89,
+      "halfLength": 1.95,
+      "height": 1.48,
+      "centerZ": 0.023,
+      "curbClimbMaxMeters": 0.24,
+      "staticRestitutionScale": 1.0,
+      "staticYawDeflectionScale": 0.95
+    },
+    "SUV": {
+      "halfWidth": 1.04,
+      "halfLength": 2.43,
+      "height": 1.91,
+      "centerZ": 0.022,
+      "curbClimbMaxMeters": 0.28,
+      "staticRestitutionScale": 0.88,
+      "staticYawDeflectionScale": 0.78
+    },
+    "PICKUP_TRUCK": {
+      "halfWidth": 1.06,
+      "halfLength": 2.67,
+      "height": 1.88,
+      "centerZ": 0.022,
+      "curbClimbMaxMeters": 0.28,
+      "staticRestitutionScale": 0.85,
+      "staticYawDeflectionScale": 0.75
+    },
+    "DELIVERY_VAN": {
+      "halfWidth": 1.04,
+      "halfLength": 2.64,
+      "height": 2.26,
+      "centerZ": -0.028,
+      "curbClimbMaxMeters": 0.25,
+      "staticRestitutionScale": 0.82,
+      "staticYawDeflectionScale": 0.70
+    },
+    "MOTORCYCLE": {
+      "halfWidth": 0.42,
+      "halfLength": 1.08,
+      "height": 1.20,
+      "centerZ": 0.0,
+      "curbClimbMaxMeters": 0.24,
+      "staticRestitutionScale": 0.80,
+      "staticYawDeflectionScale": 0.65
+    },
+    "BICYCLE": {
+      "halfWidth": 0.34,
+      "halfLength": 0.94,
+      "height": 1.06,
+      "centerZ": 0.0,
+      "curbClimbMaxMeters": 0.24,
+      "staticRestitutionScale": 0.75,
+      "staticYawDeflectionScale": 0.60
+    }
+  }
+}

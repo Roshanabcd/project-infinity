@@ -12,9 +12,9 @@
 | `docs/prompt-pack/CONTROL-COMMANDS.md` | `INSTALLED` | Copy/paste governance commands |
 | `docs/prompt-pack/DOT-INDEPENDENT-QA.md` | `INSTALLED` | Reusable independent Dot QA protocol |
 | `docs/prompt-pack/00-START-HERE.md` | `INSTALLED (EXECUTED — DOC SETUP ONLY)` | Master installation instructions |
-| `docs/prompt-pack/01-FILE-AND-CAPABILITY-AUDIT.md` | `CANDIDATE_READY (AUDIT-01-R2 — AWAITING DOT RE-VERIFICATION)` | Prior Rev 1 received `DOT_FAIL` (3 doc defects: `FutureSystemInterfaces.kt` count/implementations, crosswalk mapping, conflicting APK hashes/unpinned locale). Repaired doc-only in `AUDIT-01-R2`: `INFINITY_FILE_INVENTORY.md` (`982ff486...`), `INFINITY_CAPABILITIES.md` (`cf1e71b1...`), `LC_ALL=C` 243-file digest (`02077358...`, unchanged). |
-| `docs/prompt-pack/02-BASELINE-STATE.md` | `INSTALLED (ON HOLD — BLOCKED ON AUDIT-01-R2 DOT PASS + CONTINUE)` | Strictly on hold until `AUDIT-01-R2` receives independent Dot `PASS` and owner `Continue`. |
-| `docs/prompt-pack/03-PERSISTENT-ROADMAP.md` | `INSTALLED (PENDING EXECUTION)` | Resumable plan & ledger after Part 02 |
+| `docs/prompt-pack/01-FILE-AND-CAPABILITY-AUDIT.md` | `OWNER_ACCEPTED (AUDIT-01-R2)` | Independent Dot verdict **`PASS — AUDIT-01-R2`** (doc-only) + explicit owner `Continue` recorded. Verified artifacts preserved untouched: `INFINITY_FILE_INVENTORY.md` (`982ff486...`), `INFINITY_CAPABILITIES.md` (`cf1e71b1...`), 243-file `LC_ALL=C` digest (`02077358...`). |
+| `docs/prompt-pack/02-BASELINE-STATE.md` | `CANDIDATE_READY (BASELINE-02 — AWAITING DOT VERIFICATION)` | Authored evidence-backed `INFINITY_BASELINE.md` (`8e400ced...`) reconciling Phase 1–3.3.6 (`PHASE-3.3.6`, `versionCode 26`, not downgraded/renumbered), live JVM run (`206/206` across 27 suites PASS; 4 asset validators + `13/13` JSON specs PASS; Robolectric `BLOCKED`), 5 persistence schemas, 4 reported Android defects, Phase `3.3.5-B` mic/echo/fallback audit, `1/11` MeshOptimizer vs `10/11` missing repos, strict Android vs PC/server separation, and `125/125` pending Realme 12X 5G checkpoints. Zero runtime/build/asset changes (`LC_ALL=C` digest `02077358...`). |
+| `docs/prompt-pack/03-PERSISTENT-ROADMAP.md` | `INSTALLED (ON HOLD — BLOCKED ON BASELINE-02 DOT PASS + CONTINUE)` | Strictly on hold until `BASELINE-02` receives independent Dot `PASS` and explicit owner `Continue`. |
 | `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md` | `INSTALLED (PENDING EXECUTION)` | QA gate & recovery rules after Part 03 |
 
 ## Missing Pack Files Not Yet Uploaded (26)
@@ -23,6 +23,6 @@
 - `30-RELEASE-CANDIDATE.md`
 
 ## Next Required Action
-1. **Export/push the refreshed `AUDIT-01-R2` snapshot to Dot** (without signing keys/credentials/build caches) and send the re-verification prompt from `INFINITY_HANDOFF.md`.
-2. **Paste Dot's fresh report here** and confirm `Continue` once Dot returns `PASS` on `AUDIT-01-R2` to unlock **Part 02 (`02-BASELINE-STATE.md`)**.
+1. **Export the refreshed `BASELINE-02` ZIP snapshot to Dot** (without signing keys/credentials/build caches) and send the verification prompt in `INFINITY_HANDOFF.md`.
+2. **Paste Dot's independent report here** and send `Continue` once Dot returns `PASS` on `BASELINE-02` to record owner acceptance and unlock **Part 03 (`03-PERSISTENT-ROADMAP.md`) only**.
 3. **To add a new feature via Part 29 later:** Upload `29-FUTURE-FEATURE-INTAKE.md` (and any remaining modules if desired) with a concrete feature description.

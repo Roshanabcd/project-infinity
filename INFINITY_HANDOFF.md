@@ -1,60 +1,54 @@
 # Project Infinity — Candidate Handoff (`INFINITY_HANDOFF.md`)
 
-> **Status:** `CANDIDATE_READY` — **STOPPED FOR INDEPENDENT DOT RE-VERIFICATION**  
-> **Task ID:** `AUDIT-01` — **Candidate Revision 2 (`AUDIT-01-R2`)** (Prompt Pack Part 01 — `01-FILE-AND-CAPABILITY-AUDIT.md`)  
-> **Prior Verdict:** `DOT_FAIL` on `AUDIT-01` Rev 1 (3 doc-only factual/consistency defects cited; repaired below; zero runtime/build/asset edits)  
-> **Task Type:** Documentation-only audit (no new APK required or bound)  
-> **Build Revision on Disk:** `BUILD_REVISION = "PHASE-3.3.6"`, `versionName = "3.3.6"`, `versionCode = 26`, `applicationId = "com.aistudio.projectinfinity.vqxkrm"`  
+> **Status:** `CANDIDATE_READY` — **STOPPED FOR INDEPENDENT DOT VERIFICATION**  
+> **Task ID:** `BASELINE-02` (Prompt Pack Part 02 — `02-BASELINE-STATE.md`)  
+> **Prior Accepted Gate:** `AUDIT-01-R2` (`DOT_PASS` + `OWNER_ACCEPTED` via Roshan `Continue`; verified artifacts untouched)  
+> **Task Type:** Documentation-only baseline reconciliation (no new APK required or bound)  
+> **Build Revision on Disk:** `BUILD_REVISION = "PHASE-3.3.6"`, `versionName = "3.3.6"`, `versionCode = 26`, `applicationId = "com.aistudio.projectinfinity.vqxkrm"`, `namespace = "com.example"`  
 > **VCS Status:** No `.git` directory present in container (`NO_GIT_REPO`). Immutable SHA-256 digests below establish exact candidate identity.
 
 ---
 
-## 1. Exact Candidate Identity & SHA-256 Digests (`AUDIT-01-R2`)
+## 1. Exact Candidate Identity & SHA-256 Digests (`BASELINE-02`)
 
 | Artifact / Scope | Exact SHA-256 | Notes |
 |---|---|---|
-| `INFINITY_FILE_INVENTORY.md` | `982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e` | Repaired Part 01 file inventory |
-| `INFINITY_CAPABILITIES.md` | `cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963` | Repaired Part 01 capability & contract audit |
+| `INFINITY_BASELINE.md` | `8e400ceddb74cf751eae05601bf780b1afe8dcd1a285f5b016274e11de73923d` | **New Part 02 evidence-backed baseline state** |
+| `INFINITY_FILE_INVENTORY.md` | `982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e` | Preserved `AUDIT-01-R2` artifact (untouched) |
+| `INFINITY_CAPABILITIES.md` | `cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963` | Preserved `AUDIT-01-R2` artifact (untouched) |
 | Unchanged Runtime Source + Build Tree Digest (243 files, **locale-pinned `LC_ALL=C`**) | `02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb` | Command: `find app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle/libs.versions.toml -type f \| LC_ALL=C sort \| xargs sha256sum \| sha256sum` |
-| Debug APK (`app-debug.apk`) | **Not required / not bound for doc-only `AUDIT-01`** | Historical `PHASE-3.3.6` debug APKs noted earlier (`bb335de7...` & `20c694ae...`) represent separate AI Studio background preview rebuild timestamps prior to this doc-only repair and are not candidate artifacts of `AUDIT-01-R2`. |
+| Debug APK (`app-debug.apk`) | **Not required / not bound for doc-only `BASELINE-02`** | Pre-existing preview APK on disk (`21,009,273 bytes`, `20c694ae...`) and earlier historical `PHASE-3.3.6` doc hash (`21,009,277 bytes`, `bb335de7...`) are recorded transparently in `INFINITY_BASELINE.md` Section 1.1; neither is bound as a candidate artifact. |
 
 ---
 
-## 2. Repairs Applied to Address Dot `FAIL` Report on `AUDIT-01` Rev 1
+## 2. Summary of `BASELINE-02` Scope & Live Evidence
 
-1. **Corrected `FutureSystemInterfaces.kt` Declaration & Implementation Audit:** Updated both `INFINITY_FILE_INVENTORY.md` and `INFINITY_CAPABILITIES.md` to record all **46 top-level declarations** (**35 `interface`**, **5 `data class`**, **6 `enum class`**) and all **5 implemented interfaces** in `app/src/main/java/`:
-   - `com.example.game.future.NpcManager` -> `NpcManager` (`app/src/main/java/com/example/game/npc/NpcManager.kt:31`)
-   - `com.example.game.future.TrafficManager` -> `TrafficManager` (`app/src/main/java/com/example/game/traffic/TrafficManager.kt:37`)
-   - `com.example.game.future.NpcTrafficCrosswalkCoordinator` -> `TrafficManager` (`app/src/main/java/com/example/game/traffic/TrafficManager.kt:37`, consumed by `NpcBehaviorSystem.kt:22`)
-   - `com.example.game.future.NpcAdvancedDialogueProvider` -> `NpcDialogueEngine` (`app/src/main/java/com/example/game/npc/NpcDialogueEngine.kt:18`, consumed by `NpcInteractionSystem.kt:21`)
-   - `com.example.game.future.DynamicAtmosphereHook` -> static golden-hour default `LightingSystem.GoldenHourStaticAtmosphere` (`app/src/main/java/com/example/game/engine/LightingSystem.kt:140`)
-   - Recorded the remaining **30 unimplemented interfaces** (noting nullable/listener extension hooks `NpcDailyRoutineProvider` at `NpcScheduleManager.kt:15` & `TrafficIncidentListener` at `TrafficIncidentManager.kt:21`, and noting `VehicleManager.kt:30` does not implement future `VehicleManager`) plus 7 referenced vs 4 unused data/enum models.
-2. **Corrected Crosswalk & Contract Mappings:** Removed the erroneous `NpcTrafficCrosswalkCoordinator` claim from `TrafficSignalManager.kt` and attributed `NpcTrafficCrosswalkCoordinator` + `FutureTrafficManagerContract` to `TrafficManager.kt:37`, `FutureNpcManagerContract` to `NpcManager.kt:31`, and `GoldenHourStaticAtmosphere` to `LightingSystem.kt:140`.
-3. **Reconciled APK Hash References & Pinned Digest Locale:** Removed the conflicting APK hash claim from `INFINITY_CAPABILITIES.md`, explicitly stated no APK is required/bound for doc-only `AUDIT-01-R2` (labeling prior `bb335de7...` and `20c694ae...` hashes as separate historical preview rebuilds), and pinned `LC_ALL=C sort` in the 243-file source/build digest command (`02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb`).
-
----
-
-## 3. Scope & Unchanged Baseline
-
-- **Edited in `AUDIT-01-R2`:** `INFINITY_FILE_INVENTORY.md`, `INFINITY_CAPABILITIES.md`, `INFINITY_HANDOFF.md`, `docs/prompt-pack/PACK_REGISTRY.md` (documentation only).
-- **Untouched:** All 243 runtime/test/asset/resource/build files (`LC_ALL=C` digest `02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb`), all 14 tool files, all prior acceptance history, and Part 02 (kept strictly on hold).
+- **Files Added / Modified:** `INFINITY_BASELINE.md` (new), `INFINITY_HANDOFF.md` (refreshed for `BASELINE-02`), `docs/prompt-pack/PACK_REGISTRY.md` (`AUDIT-01-R2` -> `OWNER_ACCEPTED`; `BASELINE-02` -> `CANDIDATE_READY`; Part 03 kept strictly on hold).
+- **Zero Runtime / Build / Asset / Save Changes:** All 243 source/build/asset/resource files and both verified `AUDIT-01-R2` audit docs remain byte-for-byte identical.
+- **Reconciliation Performed in `INFINITY_BASELINE.md`:**
+  1. Preserved newer disk revision `PHASE-3.3.6` (`versionName = "3.3.6"`, `versionCode = 26`) without downgrading to reported `3.3.5-B` (`versionCode 25`) or renumbering any phases.
+  2. Reconciled every milestone from Phase 1 through Phase 3.3.6 against real source files and live test runs without reclassifying any reported/pending physical item as verified.
+  3. Audited all 5 Phase `3.3.5-B` microphone requirements (`NpcSpeechRecognizerBackend.kt`, `NpcVoiceConversationCoordinator.kt`, `NpcSpokenResponseInterpreter.kt`, `NpcVoiceMicControls.kt`, `MainActivity.kt`, `AndroidManifest.xml`) with exact file/line citations and physical caveats.
+  4. Documented all 4 known reported Android issues to reproduce (weak/missing engine audio, unintended vehicle entry, overly fast bikes, weak collisions) with exact code-level diagnostics while keeping physical status unverified.
+  5. Recorded all 5 persistence schemas (`saves/slot_0.json` v3/v1–v3, `settings.json` v8, `npc_state.json` v4, `traffic_state.json` v1, `character_customization.json` v1), `1/11` partial offline `MeshOptimizer` vs `10/11` unintegrated repos, all `125 / 125` pending Realme 12X 5G checkpoints (`P23-01`–`P336-05`), strict Android vs PC/server separation (`Story` & `Online` disabled at `MainMenuScreen.kt:202-220`), and live test outcomes (`206/206` pure-JVM tests across 27 suites PASS; `33/33` WAVs + `2/2` char GLBs + `8/8` vehicle GLBs + `1/1` env GLB + `13/13` JSON specs PASS; Robolectric `BLOCKED` by Maven Central HTTP 429; Instrumented `BLOCKED` no emulator/ADB).
 
 ---
 
-## 4. Known Limitations & Physical Device Requirements
+## 3. Known Limitations & Physical Device Requirements
 
-- **Physical Device Testing Required for `AUDIT-01-R2`:** **NO** (doc-only audit; all 125 Realme 12X 5G hardware checks remain `OWNER VERIFICATION REQUIRED` in `PENDING_DEVICE_TESTS.md`).
-- **Environment Limitations:** No `.git` repo in container; Robolectric tests remain `BLOCKED` by Maven Central HTTP 429; prompt pack Parts `05`–`30` are not yet uploaded.
+- **Physical Device Testing Required for `BASELINE-02`:** **NO** (doc-only baseline reconciliation; all 125 Realme 12X 5G hardware checks remain `OWNER VERIFICATION REQUIRED` in `PENDING_DEVICE_TESTS.md`).
+- **Environment Limitations:** `NO_GIT_REPO`; OpenJDK `21.0.13.1` on `Linux 4.19.0-gvisor x86_64`; no Android emulator/ADB; Robolectric blocked by Maven Central HTTP 429; 1 non-fatal Kotlin `!!` warning in `Phase334R10DrivingHudLayoutTest.kt:257:88`; Prompt Pack modules `05`–`30` not yet uploaded.
 
 ---
 
-## 5. Concise Independent Dot QA Prompt (Copy to Dot)
+## 4. Concise Independent Dot QA Prompt (Copy to Dot)
 
-> Re-verify candidate **`AUDIT-01-R2`** (Part 01: File & Capability Audit — doc-only repair after prior `FAIL`) for Project Infinity (`com.aistudio.projectinfinity.vqxkrm`, `versionName = 3.3.6`, `versionCode = 26`, `BUILD_REVISION = PHASE-3.3.6`).
+> Verify candidate **`BASELINE-02`** (Part 02: Baseline State — documentation only) for Project Infinity (`com.aistudio.projectinfinity.vqxkrm`, `versionName = 3.3.6`, `versionCode = 26`, `BUILD_REVISION = PHASE-3.3.6`).
 > - **Exact Artifacts & Hashes:**
->   - `INFINITY_FILE_INVENTORY.md`: `982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e`
->   - `INFINITY_CAPABILITIES.md`: `cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963`
+>   - `INFINITY_BASELINE.md`: `8e400ceddb74cf751eae05601bf780b1afe8dcd1a285f5b016274e11de73923d`
+>   - Preserved `INFINITY_FILE_INVENTORY.md`: `982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e`
+>   - Preserved `INFINITY_CAPABILITIES.md`: `cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963`
 >   - Unchanged 243-file source/build digest (`find app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle/libs.versions.toml -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`): `02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb`
->   - **APK:** Not required/not bound for doc-only `AUDIT-01-R2`.
-> - **Checks:** (1) Confirm zero runtime/build/asset changes via the `LC_ALL=C` 243-file digest; (2) verify `FutureSystemInterfaces.kt` is accurately reported as 46 top-level declarations (35 interfaces, 5 data classes, 6 enums) with all 5 implemented interfaces (`NpcManager.kt:31`, `TrafficManager.kt:37` ×2, `NpcDialogueEngine.kt:18`, `LightingSystem.kt:140`) and 30 unimplemented interfaces; (3) verify `TrafficSignalManager.kt` no longer claims `NpcTrafficCrosswalkCoordinator` and `TrafficManager.kt:37` / `NpcManager.kt:31` / `LightingSystem.kt:140` mappings match source; (4) verify APK hash conflict is resolved (no APK bound to `AUDIT-01-R2`; historical rebuild hashes separated) and `LC_ALL=C` digest reproduces on the Pi.
-> - **Physical Device Testing:** Not required for doc-only `AUDIT-01-R2`. Return `PASS`, `FAIL`, or `BLOCKED` to Roshan; do not edit files.
+>   - **APK:** Not required/not bound for doc-only `BASELINE-02`.
+> - **Checks:** (1) Confirm zero runtime/build/asset changes via the `LC_ALL=C` 243-file digest and verify `INFINITY_FILE_INVENTORY.md` + `INFINITY_CAPABILITIES.md` remain untouched; (2) verify `INFINITY_BASELINE.md` preserves `PHASE-3.3.6` (`versionCode 26`) without downgrading or renumbering and separates Android from PC/server (`Story`/`Online` disabled); (3) spot-check cited source file/line references for all 4 reported defects (`VehicleAudioManager.kt`, `VehicleController.kt`, `HudOverlay.kt`, `MotorcyclePhysicsSpec.kt`, `VehicleToVehicleCollisionSolver.kt`, `VehicleEnvironmentCollisionSolver.kt`), Phase `3.3.5-B` mic/echo/fallback (`NpcSpeechRecognizerBackend.kt`, `NpcVoiceConversationCoordinator.kt`, `NpcSpokenResponseInterpreter.kt`, `NpcVoiceMicControls.kt`, `MainActivity.kt`, `AndroidManifest.xml`), and persistence schemas (`SaveManager.kt` v3, `SettingsManager.kt` v8, `NpcPersistenceManager.kt` v4, `TrafficPersistenceManager.kt` v1, `CharacterCustomization.kt` v1); (4) confirm no reported or physical-device item is reclassified as verified (all 125 `PENDING_DEVICE_TESTS.md` checkpoints remain pending; `1/11` partial MeshOptimizer vs `10/11` missing; `206/206` JVM tests / Robolectric `BLOCKED`); (5) confirm `PACK_REGISTRY.md` keeps Part 03 on hold.
+> - **Physical Device Testing:** Not required for doc-only `BASELINE-02`. Return `PASS`, `FAIL`, or `BLOCKED` to Roshan; do not edit files.

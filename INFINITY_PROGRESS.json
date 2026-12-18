@@ -1,0 +1,1609 @@
+{
+  "schema_version": 1,
+  "ledger_name": "Project Infinity: Open World — Persistent Resumable Progress Ledger",
+  "generated_by_task": "ROADMAP-03",
+  "last_updated_utc": "2026-12-18T06:18:00Z",
+  "project": {
+    "name": "Project Infinity: Open World",
+    "owner": "Roshan Sharma",
+    "platform_active": "Android (Native Kotlin + Jetpack Compose + OpenGL ES 3.0 InfinityEngine)",
+    "desktop_status": "Spec-only in this repository (13 JSON/Markdown specs, shared GLBs, 33 CC0 WAVs; 0 Godot runtime files)",
+    "story_and_online_mode_status": "Disabled in MainMenuScreen.kt:202-220; zero server code; zero INTERNET permission in AndroidManifest.xml",
+    "application_id": "com.aistudio.projectinfinity.vqxkrm",
+    "namespace": "com.example",
+    "build_revision": "PHASE-3.3.6",
+    "version_name": "3.3.6",
+    "version_code": 26,
+    "vcs_status": "NO_GIT_REPO",
+    "source_tree_243_files_lc_all_c_sha256": "02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb",
+    "source_tree_digest_command": "find app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle/libs.versions.toml -type f | LC_ALL=C sort | xargs sha256sum | sha256sum"
+  },
+  "canonical_files": {
+    "master_plan": {
+      "path": "INFINITY_MASTER_PLAN.md",
+      "sha256": "93686401d610257332060cc226e0b253657c81cd00a56283c03c104b7b4bbd21",
+      "role": "Resumable merged roadmap & proposed ordering (Part 03)"
+    },
+    "progress_ledger": {
+      "path": "INFINITY_PROGRESS.json",
+      "sha256": "RECORDED_IN_INFINITY_HANDOFF_MD_TO_AVOID_SELF_HASH_CYCLE",
+      "role": "Single machine-readable source of truth for micro-task state, DAG & history (Part 03)"
+    },
+    "candidate_handoff": {
+      "path": "INFINITY_HANDOFF.md",
+      "role": "Active candidate digest & independent Dot QA verification prompt"
+    },
+    "file_inventory": {
+      "path": "INFINITY_FILE_INVENTORY.md",
+      "sha256": "982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e",
+      "role": "AUDIT-01-R2 verified file inventory (untouched)"
+    },
+    "capabilities": {
+      "path": "INFINITY_CAPABILITIES.md",
+      "sha256": "cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963",
+      "role": "AUDIT-01-R2 verified capabilities & interface mapping (untouched)"
+    },
+    "baseline_state": {
+      "path": "INFINITY_BASELINE.md",
+      "sha256": "c4fd78734ace8ebbb8da7dd0e320a35743e3b81bfff8c0d42c26bde42678530a",
+      "role": "BASELINE-02-R2 verified baseline state & defect diagnostics (untouched)"
+    },
+    "pack_registry": {
+      "path": "docs/prompt-pack/PACK_REGISTRY.md",
+      "role": "Installed (00-04 + 3 guides) vs pending upload (05-30) prompt pack registry"
+    },
+    "legacy_canonical_docs_preserved_untouched": [
+      "PLAN.md",
+      "PROGRESS.md",
+      "PENDING_DEVICE_TESTS.md",
+      "REPOSITORY_INTEGRATION_TRACKER.md",
+      "TESTING.md",
+      "GAME.md",
+      "ASSETS.md"
+    ]
+  },
+  "governance": {
+    "allowed_statuses": [
+      "NOT_STARTED",
+      "IN_PROGRESS",
+      "BLOCKED",
+      "CANDIDATE_READY",
+      "DOT_FAIL",
+      "DOT_PASS",
+      "OWNER_ACCEPTED",
+      "NOT_APPLICABLE"
+    ],
+    "active_statuses_blocking_new_work": [
+      "IN_PROGRESS",
+      "CANDIDATE_READY",
+      "DOT_FAIL",
+      "DOT_PASS"
+    ],
+    "deterministic_next_task_rule": "If any task is in [IN_PROGRESS, CANDIDATE_READY, DOT_FAIL, DOT_PASS], that single active task must reach OWNER_ACCEPTED first. Otherwise select the first task in tasks[] order whose status is NOT_STARTED and all dependencies are in [OWNER_ACCEPTED, NOT_APPLICABLE].",
+    "atomic_checkpointing_protocol": [
+      "Write updated ledger to INFINITY_PROGRESS.json.tmp while preserving immutable history[] entries.",
+      "Validate JSON syntax, unique stable_id, zero orphan dependencies/next_eligible_id, DAG acyclicity, strict 8-value status enum, and single-active-task lock.",
+      "Atomically rename INFINITY_PROGRESS.json.tmp to INFINITY_PROGRESS.json and reload from disk to confirm parity.",
+      "Compute final SHA-256 of INFINITY_PROGRESS.json and all candidate artifacts into INFINITY_HANDOFF.md."
+    ],
+    "fresh_session_resume_protocol": [
+      "Read INFINITY_PROGRESS.json, INFINITY_MASTER_PLAN.md, INFINITY_HANDOFF.md, docs/prompt-pack/PACK_REGISTRY.md, INFINITY_BASELINE.md, INFINITY_FILE_INVENTORY.md, and INFINITY_CAPABILITIES.md.",
+      "Verify 243-file LC_ALL=C source/build digest and document SHA-256 hashes against INFINITY_HANDOFF.md.",
+      "Apply deterministic_next_task_rule without relying on chat memory.",
+      "Report active task, blocking checks, and next eligible task without restarting accepted work or skipping Dot QA."
+    ],
+    "honesty_disclosures": {
+      "automated_tests_attribution": "206/206 pure-JVM tests across 27 suites, 4 Python asset validators, and 13/13 JSON specs are AI Studio-reported (raw app/build/ outputs are excluded from source ZIP exports and not independently verified by Dot). Robolectric (2 suites) BLOCKED by Maven Central HTTP 429; Instrumented (1 suite) BLOCKED (no emulator/ADB).",
+      "physical_device_checkpoints_pending": 125,
+      "physical_device_checkpoint_range": "P23-01..P336-05 in PENDING_DEVICE_TESTS.md (all OWNER VERIFICATION REQUIRED on Realme 12X 5G)",
+      "speech_recognition_fallback_note": "On-device when available (API 31+), otherwise offline-preferred (EXTRA_PREFER_OFFLINE=true) via Android external RecognitionService whose network behavior is not governed by AndroidManifest.xml and remains unverified.",
+      "repository_integration_reality": "1/11 partially integrated offline only (MeshOptimizer on env_infinity_fountain.glb and vehicle_sports_car.glb); 10/11 have 0 source/dependency files.",
+      "owner_scope_gate_before_feature_expansion": "Priority 1 regressions & defect fixes (Parts 05-10) execute strictly before Priority 2-3 feature expansion (Parts 11-27) and Priority 4 sequential 11-repository integration (Part 28). Owner approval of proposed ordering is required before feature expansion."
+    }
+  },
+  "pointer": {
+    "active_task_id": "ROADMAP-03",
+    "active_task_status": "CANDIDATE_READY",
+    "next_eligible_after_active_acceptance": "GATE-04",
+    "total_tasks": 50,
+    "counts_by_status": {
+      "NOT_STARTED": 46,
+      "IN_PROGRESS": 0,
+      "BLOCKED": 0,
+      "CANDIDATE_READY": 1,
+      "DOT_FAIL": 0,
+      "DOT_PASS": 0,
+      "OWNER_ACCEPTED": 3,
+      "NOT_APPLICABLE": 0
+    }
+  },
+  "history": [
+    {
+      "event_id": "HIST-001",
+      "task_id": "SETUP-00",
+      "candidate": "SETUP-00",
+      "transition": "NOT_STARTED -> OWNER_ACCEPTED",
+      "actor": "AI Studio + Owner (Roshan Sharma)",
+      "evidence": "docs/prompt-pack/PACK_REGISTRY.md (8 prompt pack files installed; zero runtime edits)"
+    },
+    {
+      "event_id": "HIST-002",
+      "task_id": "AUDIT-01",
+      "candidate": "AUDIT-01-R1",
+      "transition": "CANDIDATE_READY -> BLOCKED -> DOT_FAIL",
+      "actor": "Dot (Independent QA)",
+      "evidence": "Initial GitHub check reported 3.3.4-R7 (BLOCKED); first ZIP check returned DOT_FAIL citing FutureSystemInterfaces.kt declaration count (46 vs 29), TrafficManager.kt:37 crosswalk mapping, and APK hash reconciliation."
+    },
+    {
+      "event_id": "HIST-003",
+      "task_id": "AUDIT-01",
+      "candidate": "AUDIT-01-R2",
+      "transition": "DOT_FAIL -> CANDIDATE_READY -> DOT_PASS -> OWNER_ACCEPTED",
+      "actor": "Dot (Independent QA) + Owner (Roshan Sharma)",
+      "evidence": "Verbatim Dot PASS — AUDIT-01-R2 pasted in chat (INFINITY_FILE_INVENTORY.md 982ff486..., INFINITY_CAPABILITIES.md cf1e71b1..., 243-file LC_ALL=C 02077358...) followed by explicit owner 'continue'."
+    },
+    {
+      "event_id": "HIST-004",
+      "task_id": "BASELINE-02",
+      "candidate": "BASELINE-02-R1",
+      "transition": "CANDIDATE_READY -> DOT_FAIL",
+      "actor": "Dot (Independent QA)",
+      "evidence": "Verbatim Dot FAIL — BASELINE-02 on INFINITY_BASELINE.md (8e400ced...) citing line 80 external RecognitionService network egress claim and unlabeled AI Studio test outcomes."
+    },
+    {
+      "event_id": "HIST-005",
+      "task_id": "BASELINE-02",
+      "candidate": "BASELINE-02-R2",
+      "transition": "DOT_FAIL -> CANDIDATE_READY -> DOT_PASS -> OWNER_ACCEPTED",
+      "actor": "Owner-relayed Dot PASS + Owner Continue ('pass and continue')",
+      "evidence": "INFINITY_BASELINE.md (c4fd78734ace8ebbb8da7dd0e320a35743e3b81bfff8c0d42c26bde42678530a), INFINITY_HANDOFF.md (c8eb44930da1832467540abda27968d498a8105b2223ed318936a08e206dfdea), 243-file LC_ALL=C (02077358...). Owner entered 'pass and continue' in chat; verbatim Dot report text was not pasted."
+    },
+    {
+      "event_id": "HIST-006",
+      "task_id": "ROADMAP-03",
+      "candidate": "ROADMAP-03-R1",
+      "transition": "NOT_STARTED -> CANDIDATE_READY",
+      "actor": "AI Studio",
+      "evidence": "Created INFINITY_MASTER_PLAN.md (93686401d610257332060cc226e0b253657c81cd00a56283c03c104b7b4bbd21) and INFINITY_PROGRESS.json; refreshed INFINITY_HANDOFF.md & docs/prompt-pack/PACK_REGISTRY.md; zero runtime changes (02077358...); stopped for independent Dot verification."
+    }
+  ],
+  "tasks": [
+    {
+      "stable_id": "SETUP-00",
+      "pack_part": "00",
+      "original_phase_id": "GOVERNANCE-00",
+      "title": "Install Modular Master Prompt Pack (00-04 + guides) and register baseline without runtime edits",
+      "priority_band": "P0_GOVERNANCE",
+      "dependencies": [],
+      "approved_scope": "Store uploaded Prompt Pack markdown files under docs/prompt-pack/ and create PACK_REGISTRY.md without modifying runtime, build, or canonical project docs.",
+      "allowed_paths": [
+        "docs/prompt-pack/"
+      ],
+      "measurable_acceptance_tests": [
+        "All 8 uploaded Prompt Pack files exist intact under docs/prompt-pack/.",
+        "Zero runtime, Gradle, asset, or save files modified (243-file LC_ALL=C digest unchanged at 02077358...)."
+      ],
+      "status": "OWNER_ACCEPTED",
+      "candidate_revision": "PHASE-3.3.6 / SETUP-00 (doc-only)",
+      "apk_sha256": null,
+      "evidence_location": "docs/prompt-pack/PACK_REGISTRY.md",
+      "dot_verdict": "NOT_APPLICABLE_PRE_AUDIT_DOC_SETUP",
+      "owner_acceptance": "OWNER_ACCEPTED (implicit via subsequent Part 01/02 execution)",
+      "next_eligible_id": "AUDIT-01"
+    },
+    {
+      "stable_id": "AUDIT-01",
+      "pack_part": "01",
+      "original_phase_id": "AUDIT-PHASE-3.3.6",
+      "title": "Exhaustive read-only file inventory and capability audit (AUDIT-01-R2)",
+      "priority_band": "P0_GOVERNANCE",
+      "dependencies": [
+        "SETUP-00"
+      ],
+      "approved_scope": "Produce read-only INFINITY_FILE_INVENTORY.md and INFINITY_CAPABILITIES.md accurately enumerating all 243 source/build/asset/resource/tool files, FutureSystemInterfaces.kt declarations (46), implemented contracts (5), and disabled Story/Online modes.",
+      "allowed_paths": [
+        "INFINITY_FILE_INVENTORY.md",
+        "INFINITY_CAPABILITIES.md",
+        "INFINITY_HANDOFF.md",
+        "docs/prompt-pack/PACK_REGISTRY.md"
+      ],
+      "measurable_acceptance_tests": [
+        "INFINITY_FILE_INVENTORY.md SHA-256 matches 982ff4860e47300ff5c7b7ab82d4583a0e752963813350d5ce784983855a224e.",
+        "INFINITY_CAPABILITIES.md SHA-256 matches cf1e71b18315f10416794d7857b2581dad4706ce353223aaf477cf3951c10963.",
+        "243-file LC_ALL=C source/build digest matches 02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb."
+      ],
+      "status": "OWNER_ACCEPTED",
+      "candidate_revision": "PHASE-3.3.6 / AUDIT-01-R2 (doc-only)",
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_FILE_INVENTORY.md; INFINITY_CAPABILITIES.md; docs/prompt-pack/PACK_REGISTRY.md",
+      "dot_verdict": "PASS — AUDIT-01-R2 (verbatim Dot report pasted in chat)",
+      "owner_acceptance": "OWNER_ACCEPTED (explicit owner 'continue')",
+      "next_eligible_id": "BASELINE-02"
+    },
+    {
+      "stable_id": "BASELINE-02",
+      "pack_part": "02",
+      "original_phase_id": "BASELINE-PHASE-3.3.6",
+      "title": "Reconcile reported history vs actual disk state, defects, mic system, and saves (BASELINE-02-R2)",
+      "priority_band": "P0_GOVERNANCE",
+      "dependencies": [
+        "AUDIT-01"
+      ],
+      "approved_scope": "Produce INFINITY_BASELINE.md preserving PHASE-3.3.6 (versionCode 26) without downgrading or renumbering, auditing Phase 3.3.5-B mic/speech fallback honestly, documenting all 4 reported defects, 5 save schemas, 1/11 MeshOptimizer reality, 125 pending Realme checkpoints, and labeling container test outcomes as AI Studio-reported.",
+      "allowed_paths": [
+        "INFINITY_BASELINE.md",
+        "INFINITY_HANDOFF.md",
+        "docs/prompt-pack/PACK_REGISTRY.md"
+      ],
+      "measurable_acceptance_tests": [
+        "INFINITY_BASELINE.md SHA-256 matches c4fd78734ace8ebbb8da7dd0e320a35743e3b81bfff8c0d42c26bde42678530a.",
+        "Speech fallback accurately states on-device when available, otherwise offline-preferred with external RecognitionService network behavior unverified.",
+        "All container test/validator outcomes explicitly labeled AI Studio-reported; 243-file LC_ALL=C digest unchanged (02077358...)."
+      ],
+      "status": "OWNER_ACCEPTED",
+      "candidate_revision": "PHASE-3.3.6 / BASELINE-02-R2 (doc-only)",
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md; docs/prompt-pack/PACK_REGISTRY.md",
+      "dot_verdict": "PASS (owner-relayed via 'pass and continue' in chat; verbatim Dot report text not pasted)",
+      "owner_acceptance": "OWNER_ACCEPTED (explicit owner 'pass and continue')",
+      "next_eligible_id": "ROADMAP-03"
+    },
+    {
+      "stable_id": "ROADMAP-03",
+      "pack_part": "03",
+      "original_phase_id": "ROADMAP-PHASE-3.3.6",
+      "title": "Create resumable INFINITY_MASTER_PLAN.md and INFINITY_PROGRESS.json progress ledger",
+      "priority_band": "P0_GOVERNANCE",
+      "dependencies": [
+        "BASELINE-02"
+      ],
+      "approved_scope": "Create INFINITY_MASTER_PLAN.md and INFINITY_PROGRESS.json linking existing canonical docs untouched, merging verified phase IDs, audited gaps, 4 reported defects, 11-repository sequential order, and Prompt Pack modules 00-30 with strict schema, DAG integrity, deterministic next task, and fresh-session resume protocol.",
+      "allowed_paths": [
+        "INFINITY_MASTER_PLAN.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md",
+        "docs/prompt-pack/PACK_REGISTRY.md"
+      ],
+      "measurable_acceptance_tests": [
+        "INFINITY_PROGRESS.json parses cleanly as valid JSON with all 50 micro-tasks containing every required Part 03 field.",
+        "Zero duplicate stable_ids, zero orphan dependencies or next_eligible_id pointers, strictly acyclic DAG, and valid 8-value status enum.",
+        "Deterministic next task resolves cleanly to active ROADMAP-03 -> next eligible GATE-04 on fresh reload with zero chat reliance.",
+        "All verified AUDIT-01-R2 / BASELINE-02-R2 artifacts and 243-file LC_ALL=C source/build digest (02077358...) remain byte-for-byte unchanged."
+      ],
+      "status": "CANDIDATE_READY",
+      "candidate_revision": "PHASE-3.3.6 / ROADMAP-03-R1 (doc-only)",
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_MASTER_PLAN.md; INFINITY_PROGRESS.json; INFINITY_HANDOFF.md; docs/prompt-pack/PACK_REGISTRY.md",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "GATE-04"
+    },
+    {
+      "stable_id": "GATE-04",
+      "pack_part": "04",
+      "original_phase_id": "GATE-PROTOCOL-04",
+      "title": "Verify Dot QA gate enforcement, candidate hash binding, and context-loss recovery with labeled simulated fixtures",
+      "priority_band": "P0_GOVERNANCE",
+      "dependencies": [
+        "ROADMAP-03"
+      ],
+      "approved_scope": "Test Part 04 implementation/QA/owner gate and context-loss recovery protocol using clearly labeled disposable simulated fixtures (never modifying real history or runtime code), proving Continue-without-PASS rejection, FAIL repair re-hashing, and cold-reload hash reconciliation.",
+      "allowed_paths": [
+        "docs/prompt-pack/fixtures/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md",
+        "docs/prompt-pack/PACK_REGISTRY.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Simulated fixtures are explicitly labeled SIMULATED_FIXTURE_NOT_REAL_EVIDENCE and isolated under docs/prompt-pack/fixtures/.",
+        "Automated Python/script check proves rejection of Continue without current PASS, non-transfer of PASS after byte alteration, and cold-reload recovery.",
+        "Real runtime source/build digest (02077358...) and accepted ledger history remain untouched."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "BUILD-05A"
+    },
+    {
+      "stable_id": "BUILD-05A",
+      "pack_part": "05",
+      "original_phase_id": "Phase 3.3.6",
+      "title": "Fix Kotlin compiler warning, verify all 5 save schema migrations, and bind clean baseline debug APK",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "GATE-04"
+      ],
+      "approved_scope": "Resolve non-fatal Kotlin !! warning at Phase334R10DrivingHudLayoutTest.kt:257:88, add/run save-compatibility tests across all 5 schemas (slot_0 v1-v3, settings v1-v8, npc_state v1-v4, traffic_state v1, character_customization v1), preserve signingConfigs/keystores, and build/hash candidate debug APK. Requires Part 05 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/test/java/com/example/Phase334R10DrivingHudLayoutTest.kt",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Zero compiler warnings in :app:compileDebugUnitTestKotlin.",
+        "All pure-JVM unit tests (206+ across 27+ suites) and 4 Python asset validators PASS.",
+        "All 5 offline persistence schemas round-trip and migrate prior versions without data loss.",
+        "Candidate debug APK builds cleanly with exact SHA-256 bound in INFINITY_HANDOFF.md."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#5; app/src/test/java/com/example/Phase334R10DrivingHudLayoutTest.kt:257",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "BUILD-05B"
+    },
+    {
+      "stable_id": "BUILD-05B",
+      "pack_part": "05",
+      "original_phase_id": "Phase 3.3.6",
+      "title": "Physical Realme 12X 5G baseline install, launch, and existing-save preservation verification",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "BUILD-05A"
+      ],
+      "approved_scope": "Independent physical-device smoke check via Dot/ADB on Realme 12X 5G verifying installed package/versionCode/APK hash, clean launch, offline behavior, and existing disposable/test save preservation.",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Dot confirms real Realme 12X 5G ADB identity and matching APK SHA-256.",
+        "App launches cleanly into Sunset District with zero crash and preserves disposable save across cold restart."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "VOICE-06A"
+    },
+    {
+      "stable_id": "VOICE-06A",
+      "pack_part": "06",
+      "original_phase_id": "Phase 3.3.5-A / 3.3.5-B / 3.3.6",
+      "title": "Automated regression audit of 7-gate mic authorization, 3-layer echo guard, cancel races, and text fallback",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "BUILD-05B"
+      ],
+      "approved_scope": "Validate Phase 3.3.5-A/3.3.5-B/3.3.6 voice & microphone conversation state machine, rapid tap/cancel edge cases, text fallback transitions, and explicit privacy wording/handling for Android RecognitionService fallback. Requires Part 06 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase335ANpcVoiceConversationTest, Phase335BMicrophoneNpcConversationTest, and Phase336NpcRelationshipSocialTest PASS plus new rapid-cancel/fallback edge tests.",
+        "Compact 52 dp npc_interact_button remains untouched and zero INTERNET permission remains in AndroidManifest.xml."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#3; NpcVoiceConversationCoordinator.kt; NpcSpeechRecognizerBackend.kt",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "VOICE-06B"
+    },
+    {
+      "stable_id": "VOICE-06B",
+      "pack_part": "06",
+      "original_phase_id": "Phase 3.3.5-A / 3.3.5-B / 3.3.6",
+      "title": "Physical Realme 12X 5G voice, mic, echo-bleed, Airplane-Mode fallback, and green mic indicator check",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "VOICE-06A"
+      ],
+      "approved_scope": "Execute physical Realme 12X 5G checkpoints P335A-01..05, P335B-01..05, and P336-01..05 with real microphone, speaker acoustic bleed, denied-permission/Airplane-Mode text fallback, and OS privacy indicator timing observation.",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Real Realme 12X 5G observations recorded for P335A-01..05, P335B-01..05, and P336-01..05 without invented passes.",
+        "OS green microphone indicator turns off promptly on dialogue close, TEXT switch, walk-away, pause, or vehicle entry."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P335A-01..P336-05)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "AUDIO-07A"
+    },
+    {
+      "stable_id": "AUDIO-07A",
+      "pack_part": "07",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R5",
+      "title": "Repair weak/missing vehicle engine audio synthesis harmonics, mix ceiling, and pooled SFX channels",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "VOICE-06B"
+      ],
+      "approved_scope": "Fix reported Android Defect #1 in VehicleAudioManager.kt: enrich phone-speaker-audible mid-band engine harmonics across all 5 engine profiles, calibrate loop gain above the muted 0.20-0.46 cap without clipping, replace single sfxBusy drop gate with bounded multi-voice SFX playback, and preserve RUNNING && !isEngineDisabled gating + footstep/voice mix. Requires Part 07 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/vehicle/VehicleAudioManager.kt",
+        "app/src/main/java/com/example/game/audio/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify non-zero mid-frequency spectral energy (200-1200 Hz) across all 5 synthesized engine profiles and smooth throttle/RPM gain scaling without clipping.",
+        "Unit tests verify concurrent horn/impact/ignition cues are not dropped by a single sfxBusy lock.",
+        "All existing Phase 1-3.3.6 pure-JVM suites PASS and candidate debug APK builds with bound SHA-256."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#4 (Defect #1); VehicleAudioManager.kt:23-76,351,403,564",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "AUDIO-07B"
+    },
+    {
+      "stable_id": "AUDIO-07B",
+      "pack_part": "07",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R5",
+      "title": "Physical Realme 12X 5G speaker engine-audio, ignition, and SFX overlap verification",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "AUDIO-07A"
+      ],
+      "approved_scope": "Verify audible engine idle/throttle/RPM pitch across all 8 vehicle categories, clean engine-off/disabled silence, and SFX overlap on physical Realme 12X 5G speakers (P23-10, P334R5-02).",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Engine idle and acceleration are clearly audible at normal Realme 12X 5G speaker volume across all motorized vehicle types.",
+        "Bicycle remains silent for engine loop; disabled/off engines produce zero engine loop; horn and collision cues play cleanly."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P23-10, P334R5-02)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "ENTRY-08A"
+    },
+    {
+      "stable_id": "ENTRY-08A",
+      "pack_part": "08",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R1",
+      "title": "Prevent unintended vehicle entry via facing/intent gating, HUD spacing, and camera_look_pad hardening",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "AUDIO-07B"
+      ],
+      "approved_scope": "Fix reported Android Defect #2: refine VehicleController.findNearestEnterableVehicle with intentional range + facing/look-direction weighting, separate enter_vehicle_button cleanly from 52 dp npc_interact_button (>=48 dp touch targets), add accidental-tap guard, and harden camera_look_pad gesture consumption in HudOverlay.kt without breaking intentional entry or safe exit. Requires Part 08 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/vehicle/VehicleController.kt",
+        "app/src/main/java/com/example/game/core/GameManager.kt",
+        "app/src/main/java/com/example/game/ui/HudOverlay.kt",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests confirm walking past or facing away from a vehicle does not auto-target or falsely trigger entry while facing a nearby door enters reliably.",
+        "Unit tests confirm enter_vehicle_button and npc_interact_button maintain >=48 dp targets with safe non-overlapping separation.",
+        "All existing R1/R10/3.3.5-A/3.3.6 pure-JVM tests PASS and candidate APK builds cleanly."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#4 (Defect #2); VehicleController.kt:32,49-66; HudOverlay.kt:158,480-543; GameManager.kt:625-640",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "ENTRY-08B"
+    },
+    {
+      "stable_id": "ENTRY-08B",
+      "pack_part": "08",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R1",
+      "title": "Physical Realme 12X 5G walk-past, NPC-near-vehicle, camera-drag, and safe exit verification",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "ENTRY-08A"
+      ],
+      "approved_scope": "Verify zero accidental vehicle entry during camera panning, walking past parked cars, or tapping NPC conversation near vehicles on physical Realme 12X 5G (P23-02, P334R1-03).",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Ten consecutive camera drags and NPC dialogue taps next to parked vehicles cause 0 unintended vehicle entries on Realme 12X 5G.",
+        "Intentional enter and obstacle-aware exit succeed across sedan, SUV, motorcycle, and bicycle."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P23-02, P334R1-03)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "BIKE-09A"
+    },
+    {
+      "stable_id": "BIKE-09A",
+      "pack_part": "09",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R2 / 3.3.4-R8",
+      "title": "Calibrate motorbike and bicycle launch curve, throttle feel, lean, and portable JSON spec parity",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "ENTRY-08B"
+      ],
+      "approved_scope": "Audit and tune reported Android Defect #3 (overly fast bikes) across MotorcyclePhysicsSpec.kt, VehicleTypes.kt (MOTORCYCLE & BICYCLE), VehiclePhysicsSystem.kt, and motorcycle_physics_spec.json ensuring predictable low-speed launch, smooth braking, stable lean, and 1:1 spec parity. Requires Part 09 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/vehicle/MotorcyclePhysicsSpec.kt",
+        "app/src/main/java/com/example/game/vehicle/VehicleTypes.kt",
+        "app/src/main/java/com/example/game/vehicle/VehiclePhysicsSystem.kt",
+        "app/src/main/assets/specs/motorcycle_physics_spec.json",
+        "MOTORCYCLE_PHYSICS_SPEC.md",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase334R2MotorcyclePhysicsRepairTest and Phase334R8VehicleStabilityRepairTest PASS with verified 0->47 km/h, 0->100 km/h, and bicycle top-speed benchmarks.",
+        "motorcycle_physics_spec.json matches Kotlin constants 1:1 and validates as clean JSON."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#4 (Defect #3); MotorcyclePhysicsSpec.kt; VehicleTypes.kt:296-329",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "BIKE-09B"
+    },
+    {
+      "stable_id": "BIKE-09B",
+      "pack_part": "09",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R2 / 3.3.4-R8",
+      "title": "Physical Realme 12X 5G timed motorbike acceleration, cornering lean, and stability verification",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "BIKE-09A"
+      ],
+      "approved_scope": "Execute physical Realme 12X 5G timed acceleration, low-speed maneuverability, braking, and wobble checks across motorcycle and bicycle (P23-04, P334R2-01..04, P334R8-01..05).",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Observed Realme 12X 5G launch timing eliminates sudden 0->47 km/h <1s surge and feels controllable at city speeds.",
+        "Zero disco-dance oscillation across 30/45/60 FPS presets on straightaways, turns, and slopes."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P23-04, P334R2-01..04, P334R8-01..05)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "COLLISION-10A"
+    },
+    {
+      "stable_id": "COLLISION-10A",
+      "pack_part": "10",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R1,R3,R4,R5,R9",
+      "title": "Improve perceived vehicle collision impact feedback, camera impulse, SFX, and recovery preserving SAT OBB specs",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "BIKE-09B"
+      ],
+      "approved_scope": "Fix reported Android Defect #4 (weak collisions): add calibrated impact momentum/camera impulse feedback, dedicated non-blocked crash audio response, and verified damage/recovery thresholds while preserving all R1/R3/R4/R5/R9 2D SAT OBB solvers and portable JSON specs. Requires Part 10 upload or owner scope approval.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/vehicle/",
+        "app/src/main/java/com/example/game/camera/",
+        "app/src/main/assets/specs/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "All R1, R3, R4, R5, and R9 collision/damage/recovery pure-JVM test suites PASS plus new impact-feedback & non-tunneling assertions.",
+        "Zero rubbery bounce, zero building/prop penetration, and 1:1 portable JSON spec parity."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#4 (Defect #4); VehicleToVehicleCollisionSolver.kt; VehicleEnvironmentCollisionSolver.kt",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "COLLISION-10B"
+    },
+    {
+      "stable_id": "COLLISION-10B",
+      "pack_part": "10",
+      "original_phase_id": "Phase 2.3 / 3.3.4-R1,R3,R4,R5,R9",
+      "title": "Physical Realme 12X 5G vehicle/prop/pedestrian collision and recovery verification",
+      "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
+      "dependencies": [
+        "COLLISION-10A"
+      ],
+      "approved_scope": "Execute physical Realme 12X 5G collision and recovery checkpoints (P23-06, P334R1, P334R3, P334R4, P334R5, P334R9) across vehicles, trash bins/hydrants/walls, pedestrians, bridges, and roadside/garage recovery.",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Physical impacts feel solid with clear visual/audio/camera response, zero trash-bin/vehicle penetration, and working roadside/garage recovery."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P23-06, P334R1/R3/R4/R5/R9)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "PLAYER-11A"
+    },
+    {
+      "stable_id": "PLAYER-11A",
+      "pack_part": "11",
+      "original_phase_id": "Phase 1 / 2.1 / 3.3.4-R6",
+      "title": "Polish on-foot player movement, jump/crouch/sprint feel, camera collision, and touch ergonomics",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "COLLISION-10B"
+      ],
+      "approved_scope": "Refine on-foot controls, third-person camera collision/smoothing, and touch controls without regressing R1/R4 collisions or R6 heel-strike footsteps. Requires owner ordering approval + Part 11 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/player/",
+        "app/src/main/java/com/example/game/camera/",
+        "app/src/main/java/com/example/game/ui/HudOverlay.kt",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify sprint/crouch/jump curves, camera obstruction clamping, and zero regression in Phase1EngineSystemsTest and Phase334R6FootstepAudioRepairTest."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 1, 2.1, 3.3.4-R6)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "PLAYER-11B"
+    },
+    {
+      "stable_id": "PLAYER-11B",
+      "pack_part": "11",
+      "original_phase_id": "Phase 1 / 2.1 / 3.3.4-R6",
+      "title": "Physical Realme 12X 5G controls, camera, and 5-surface footstep audio verification",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "PLAYER-11A"
+      ],
+      "approved_scope": "Verify on-foot controls, camera ergonomics, and 5-surface footstep audio (asphalt, concrete, grass, sand, indoor) on physical Realme 12X 5G (P334R6-01..04).",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "P334R6-01..04 pass on physical Realme 12X 5G with synchronized heel-strikes and smooth camera control."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md (P334R6-01..04)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "WORLD-12A"
+    },
+    {
+      "stable_id": "WORLD-12A",
+      "pack_part": "12",
+      "original_phase_id": "Phase 2.2 / 3.3.4-R7",
+      "title": "Stabilize 36-sector streamed open-world geography, district seams, bridges, and terrain continuity",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "PLAYER-11B"
+      ],
+      "approved_scope": "Audit and stabilize 600m x 600m 8-district sector streaming, bridge deck transitions, road junctions, and WorldStreamer upload budgets while preserving existing save coordinates. Requires Part 12 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/world/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase22ExpandedWorldTest and streaming seam/elevation tests PASS across all 36 sectors and 8 districts.",
+        "Zero terrain hole, bridge clip, or streaming crash during high-speed cross-map traversal."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 2.2, 3.3.4-R7)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "RENDER-13A"
+    },
+    {
+      "stable_id": "RENDER-13A",
+      "pack_part": "13",
+      "original_phase_id": "Phase 2.4 / 3.3.4-O1,O2",
+      "title": "Polish mobile OpenGL ES 3.0 PBR rendering, shadows, cockpits, and original visual assets",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "WORLD-12A"
+      ],
+      "approved_scope": "Refine mobile GLES 3.0 PBR shaders, texel-snapped shadows, cockpit visuals, and original asset budgets without replacing InfinityEngine; verify P24-01..10, P334O1-01..03, P334O2-01..03. Requires Part 13 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/engine/",
+        "app/src/main/assets/models/",
+        "app/src/test/java/com/example/",
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase24GraphicsAndAnimationTest, Phase334O1MeshOptimizerTest, Phase334O2VehicleMeshOptimizerTest, and all 3 GLB validators PASS.",
+        "Physical Realme 12X 5G visual checks P24-01..10 and P334O1/O2 observed without shader artifacts."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 2.4, 3.3.4-O1/O2); PENDING_DEVICE_TESTS.md (P24, P334O1, P334O2)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "ENV-14A"
+    },
+    {
+      "stable_id": "ENV-14A",
+      "pack_part": "14",
+      "original_phase_id": "Phase 3.4 (LOCKED)",
+      "title": "Implement dynamic 24-hour time-of-day lighting via DynamicAtmosphereHook and portable spec",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "RENDER-13A"
+      ],
+      "approved_scope": "Unlock Phase 3.4 time-of-day lighting implementing DynamicAtmosphereHook (FutureSystemInterfaces.kt), smooth sky/sun/ambient/headlight transitions, portable JSON spec, and backward-compatible Save/Settings persistence. Requires owner unlock + Part 14 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/engine/",
+        "app/src/main/java/com/example/game/world/",
+        "app/src/main/java/com/example/game/future/",
+        "app/src/main/assets/specs/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify deterministic 24-hour sun/sky/streetlamp/headlight interpolation and save round-trip compatibility.",
+        "Zero regression to existing PBR/shadow rendering or older save schemas."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.4); FutureSystemInterfaces.kt (DynamicAtmosphereHook)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "ENV-14B"
+    },
+    {
+      "stable_id": "ENV-14B",
+      "pack_part": "14",
+      "original_phase_id": "Phase 3.4 (LOCKED)",
+      "title": "Implement offline WeatherManager, dynamic ambient soundscape, and TrafficWeatherHook reactions",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "ENV-14A"
+      ],
+      "approved_scope": "Implement offline WeatherManager (clear/overcast/rain/fog states), ambient soundscape transitions, and TrafficWeatherHook / NPC weather reactions within mobile GPU/CPU budgets. Requires Part 14 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/world/",
+        "app/src/main/java/com/example/game/audio/",
+        "app/src/main/java/com/example/game/traffic/",
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify weather state machine transitions, TrafficWeatherHook speed/braking adjustments, and zero audio/memory leaks.",
+        "Zero INTERNET permission added."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.4); FutureSystemInterfaces.kt (WeatherManager, TrafficWeatherHook)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "NPC-15A"
+    },
+    {
+      "stable_id": "NPC-15A",
+      "pack_part": "15",
+      "original_phase_id": "Phase 3.3.5-C+ (LOCKED)",
+      "title": "Implement cross-NPC social reactivity, shared social groups, and offline district rumors atop Phase 3.3.6",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "ENV-14B"
+      ],
+      "approved_scope": "Unlock Phase 3.3.5-C+: extend Phase 3.3.6 5-axis relationships with bounded cross-NPC social groups, district reputation, and offline rumor propagation while preserving 16 persistent + 32 ambient LRU bounds and backward-compatible npc_state.json migration. Requires owner unlock + Part 15 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/main/assets/specs/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify bounded rumor propagation, district reputation decay, and clean migration from npc_state.json v1-v4.",
+        "All Phase 3.3.1-3.3.6 pure-JVM tests remain 100% PASS."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.3.5-C+)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "NPC-15B"
+    },
+    {
+      "stable_id": "NPC-15B",
+      "pack_part": "15",
+      "original_phase_id": "Phase 3.4 (LOCKED)",
+      "title": "Implement NpcDailyRoutineProvider commute schedules, shift occupancy, and weather-reactive routines",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "NPC-15A"
+      ],
+      "approved_scope": "Realize NpcDailyRoutineProvider (FutureSystemInterfaces.kt) tying the 16 persistent residents and ambient archetypes to 24-hour commute/work/leisure schedules and weather sheltering while keeping 56-slot NPC pool and 4-tier LOD budgets. Requires Part 15 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/main/java/com/example/game/future/",
+        "app/src/test/java/com/example/",
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify schedule transitions across morning/day/evening/night without stranding NPCs or breaking active dialogue pause/resume.",
+        "P31-01..10 & P331-P334 physical checks verified or tracked honestly."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.4); FutureSystemInterfaces.kt (NpcDailyRoutineProvider)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "TRAFFIC-16A"
+    },
+    {
+      "stable_id": "TRAFFIC-16A",
+      "pack_part": "16",
+      "original_phase_id": "Phase 3.2 / 3.4",
+      "title": "Polish autonomous traffic AI, signals, overtaking, rush-hour density cadence, and P32 verification",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "NPC-15B"
+      ],
+      "approved_scope": "Refine TrafficManager / TrafficDriverAI intersection compliance, overtaking safety, time-of-day rush-hour traffic density cadence, and verify P32-01..10 without regressing R8 vehicle stability. Requires Part 16 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/traffic/",
+        "app/src/test/java/com/example/",
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase32AutonomousTrafficTest and Phase334R8VehicleStabilityRepairTest PASS plus rush-hour density/signal tests.",
+        "traffic_state.json v1 remains backward-compatible and P32-01..10 verified on Realme 12X 5G."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.2, 3.4); PENDING_DEVICE_TESTS.md (P32-01..10)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "VEH-17A"
+    },
+    {
+      "stable_id": "VEH-17A",
+      "pack_part": "17",
+      "original_phase_id": "Phase 2.3 / 4+ (LOCKED)",
+      "title": "Complete approved vehicle system features and garage upgrades preserving 8 categories and Save v3+",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "TRAFFIC-16A"
+      ],
+      "approved_scope": "Implement owner-approved vehicle features and Garage enhancements preserving all 8 vehicle categories, 4 cameras, 4 steering presets, R1-R10 fixes, and backward-compatible vehicle save data. Requires Part 17 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/vehicle/",
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase23VehicleSystemTest and all R1-R10 suites PASS plus tests for new approved vehicle features.",
+        "Existing Save v1-v3 vehicle slots migrate cleanly."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 2.3, Phase 4+)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "INTERIOR-18A"
+    },
+    {
+      "stable_id": "INTERIOR-18A",
+      "pack_part": "18",
+      "original_phase_id": "Phase 4+ (LOCKED)",
+      "title": "Build usable world interiors and interactable district locations with streaming/collision/save safety",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "VEH-17A"
+      ],
+      "approved_scope": "Unlock Phase 4+ interactive interiors and usable district locations with clean doorway transitions, indoor footstep surface detection, solid wall collision, and safe save/reload recovery. Requires owner unlock + Part 18 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/world/",
+        "app/src/main/java/com/example/game/player/",
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify enter/exit interior bounds, indoor floor surface sampling, and save/reload restoration inside interiors without falling through geometry."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 4+)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "MAP-19A"
+    },
+    {
+      "stable_id": "MAP-19A",
+      "pack_part": "19",
+      "original_phase_id": "Phase 2.2 / 3.2 / 3.3.4-R10",
+      "title": "Finish GPS, minimap discovery markers, live congestion rerouting, and P334R10 verification",
+      "priority_band": "P2_WORLD_AND_SIMULATION",
+      "dependencies": [
+        "INTERIOR-18A"
+      ],
+      "approved_scope": "Complete WorldMapScreen / MinimapCanvas POI discovery markers, district filtering, live traffic-aware Dijkstra GPS rerouting, and verify P334R10-01..05 on Realme 12X 5G. Requires Part 19 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/ui/WorldMapScreen.kt",
+        "app/src/main/java/com/example/game/ui/MinimapCanvas.kt",
+        "app/src/main/java/com/example/game/ui/DrivingHudOverlay.kt",
+        "app/src/main/java/com/example/game/world/",
+        "app/src/test/java/com/example/",
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase334R10DrivingHudLayoutTest and new GPS/discovery tests PASS with zero HUD overlap across all 5 responsive screen classes.",
+        "P334R10-01..05 verified on physical Realme 12X 5G."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 2.2, 3.2, 3.3.4-R10); PENDING_DEVICE_TESTS.md (P334R10-01..05)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "MISSION-20A"
+    },
+    {
+      "stable_id": "MISSION-20A",
+      "pack_part": "20",
+      "original_phase_id": "Phase 4+ (LOCKED)",
+      "title": "Implement approved offline gameplay loop (MissionManager and DialogueGraphProvider integration)",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "MAP-19A"
+      ],
+      "approved_scope": "Unlock Phase 4+ offline mission/progression state machine implementing MissionManager and priority-ordered DialogueGraphProvider hooks without unlocking Story/Online modes unless explicitly authorized. Requires owner unlock + Part 20 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/mission/",
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/main/java/com/example/game/future/",
+        "app/src/main/java/com/example/game/save/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify mission accept/objective/complete/fail state transitions, save persistence, and clean DialogueGraphProvider priority handoff."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 4+); FutureSystemInterfaces.kt (MissionManager, NpcMissionHook, TrafficMissionHook)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "ECON-21A"
+    },
+    {
+      "stable_id": "ECON-21A",
+      "pack_part": "21",
+      "original_phase_id": "Phase 4+ (LOCKED)",
+      "title": "Implement persistent offline inventory and currency (InventoryManager / EconomyManager) with save migration",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "MISSION-20A"
+      ],
+      "approved_scope": "Implement offline InventoryManager and EconomyManager with bounded item slots, atomic currency transactions, shop/garage integration, and backward-compatible save schema migration. Requires Part 21 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/economy/",
+        "app/src/main/java/com/example/game/save/",
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify negative-balance rejection, inventory capacity limits, atomic save round-trip, and clean migration from older saves."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 4+); FutureSystemInterfaces.kt (EconomyManager, InventoryManager)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "LIFE-22A"
+    },
+    {
+      "stable_id": "LIFE-22A",
+      "pack_part": "22",
+      "original_phase_id": "Phase 4+ (LOCKED)",
+      "title": "Extend optional original open-world player activities integrated with districts, NPCs, and vehicles",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "ECON-21A"
+      ],
+      "approved_scope": "Add owner-approved original offline open-world activities leveraging districts, NPCs, vehicles, and economy while keeping zero regressions to core exploration. Requires Part 22 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify activity start/complete/abort cleanup, reward attribution, and zero orphaned world entities."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 4+)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "EVENTS-23A"
+    },
+    {
+      "stable_id": "EVENTS-23A",
+      "pack_part": "23",
+      "original_phase_id": "Phase 4+ (LOCKED)",
+      "title": "Add approved offline reactive world events and city emergency/service systems",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "LIFE-22A"
+      ],
+      "approved_scope": "Implement approved reactive offline world events and emergency/city service hooks (PoliceManager, NpcEmergencyReactionHook, TrafficEmergencyHook, TrafficPoliceHook) without disrupting baseline traffic stability. Requires Part 23 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Unit tests verify emergency spawn/yield/despawn bounds, NPC safety reactions, and zero deadlock at intersections."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 4+); FutureSystemInterfaces.kt (PoliceManager, NpcEmergencyReactionHook, TrafficEmergencyHook)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "UI-24A"
+    },
+    {
+      "stable_id": "UI-24A",
+      "pack_part": "24",
+      "original_phase_id": "Phase 2.4 / 3.3.4-R10 / 3.3.5-A",
+      "title": "Finish responsive HUD, Settings accessibility, 48 dp touch targets, and adaptive multi-window layouts",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "EVENTS-23A"
+      ],
+      "approved_scope": "Audit all Jetpack Compose overlays/screens for >=48 dp touch targets, non-null contentDescriptions, font-scale resilience, safeDrawing insets, and Compact/Medium/Expanded adaptive behavior. Requires Part 24 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/main/res/values/strings.xml",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Automated UI/layout spec tests pass across phone, landscape, foldable, and tablet dimensions with zero control overlap.",
+        "All interactive Compose elements preserve unique snake_case testTags and >=48 dp touch targets."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.3.4-R10, 3.3.5-A)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "PRIVACY-25A"
+    },
+    {
+      "stable_id": "PRIVACY-25A",
+      "pack_part": "25",
+      "original_phase_id": "Phase 3.3.4-R6 / 3.3.5-A / 3.3.5-B",
+      "title": "Harden offline audio mix and microphone/speech-provider privacy controls",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "UI-24A"
+      ],
+      "approved_scope": "Balance master/SFX/footstep/engine/NPC-voice audio buses, add explicit user-facing privacy setting/disclosure for strict on-device speech vs external RecognitionService fallback (addressing BASELINE-02-R2 observation), and verify zero INTERNET permission and immediate mic teardown. Requires Part 25 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/audio/",
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/main/java/com/example/game/settings/",
+        "app/src/main/java/com/example/game/ui/",
+        "app/src/main/AndroidManifest.xml",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "AndroidManifest.xml declares zero INTERNET permission and RECORD_AUDIO only.",
+        "Strict on-device speech option cleanly routes non-on-device devices to TEXT_FALLBACK without delegating to external RecognitionService when enabled."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#3; NpcSpeechRecognizerBackend.kt:220-259",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "PERF-26A"
+    },
+    {
+      "stable_id": "PERF-26A",
+      "pack_part": "26",
+      "original_phase_id": "Phase 3.3.4-R7",
+      "title": "Optimize and profile on physical Realme 12X 5G (30/45/60 FPS pacing, memory, thermal soak)",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "PRIVACY-25A"
+      ],
+      "approved_scope": "Profile CPU/GPU frame time, P95 jank, JVM/native memory, and thermal stability on physical Realme 12X 5G across LOW/MEDIUM/HIGH presets; apply targeted zero-alloc optimizations and verify P334R7-01..05 without unmeasured claims. Requires Part 26 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/engine/",
+        "app/src/main/java/com/example/game/core/",
+        "app/src/main/java/com/example/game/world/",
+        "app/src/test/java/com/example/",
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Phase334R7PerformanceAndStabilityTest PASS plus real measured Realme 12X 5G frame-time and memory logs for P334R7-01..05.",
+        "No unmeasured FPS gains claimed in documentation."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PLAN.md (Phase 3.3.4-R7); PENDING_DEVICE_TESTS.md (P334R7-01..05)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "RESILIENCE-27A"
+    },
+    {
+      "stable_id": "RESILIENCE-27A",
+      "pack_part": "27",
+      "original_phase_id": "Phase 1–3.3.6",
+      "title": "Harden all 5 persistence schemas against corruption/migration faults and verify crash-loop recovery",
+      "priority_band": "P3_GAMEPLAY_AND_HARDENING",
+      "dependencies": [
+        "PERF-26A"
+      ],
+      "approved_scope": "Add fuzz/truncation/corrupt-JSON recovery tests across all 5 persistence files (slot_0, settings, npc_state, traffic_state, character_customization), verify .bak fallback and CrashDiagnosticsManager safe-mode recovery without deleting user saves. Requires Part 27 upload.",
+      "allowed_paths": [
+        "app/src/main/java/com/example/game/save/",
+        "app/src/main/java/com/example/game/settings/",
+        "app/src/main/java/com/example/game/npc/NpcPersistenceManager.kt",
+        "app/src/main/java/com/example/game/traffic/TrafficPersistenceManager.kt",
+        "app/src/main/java/com/example/game/core/CrashDiagnosticsManager.kt",
+        "app/src/test/java/com/example/",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Automated corruption/truncation/version-mismatch tests PASS across all 5 persistence managers with zero unhandled exceptions.",
+        "Crash-loop safe-mode triggers after >=2 unclean exits while preserving existing player save files."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "INFINITY_BASELINE.md#5; CrashDiagnosticsManager.kt",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-01"
+    },
+    {
+      "stable_id": "REPO-28-01",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-O3",
+      "title": "[Repo 1/11] Expand offline MeshOptimizer (gltfpack v1.3, MIT) to remaining 7 vehicle GLBs and static props",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "RESILIENCE-27A"
+      ],
+      "approved_scope": "Sequentially expand proven offline gltfpack -noq -km -kn -ke -kv pipeline from 2/11 GLBs to the remaining 7 vehicle GLBs and static props (0 runtime deps, 1:1 geometry/material/PNG SHA-256 parity). Requires Part 28 upload.",
+      "allowed_paths": [
+        "tools/",
+        "app/src/main/assets/models/",
+        "app/src/test/java/com/example/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "ASSETS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "validate_vehicle_glbs.py (8/8) and validate_environment_glbs.py PASS with preserved triangle orientation, pivots, and embedded PNG hashes.",
+        "Zero runtime NDK/Gradle dependencies added; skeletal rigs untouched."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#6 / Plan Order 1)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-02"
+    },
+    {
+      "stable_id": "REPO-28-02",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-M1",
+      "title": "[Repo 2/11] Adopt Material Maker (MIT) offline .ptex PBR texture authoring pipeline",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-01"
+      ],
+      "approved_scope": "Establish offline Material Maker .ptex graph authoring exporting mobile-budgeted 128/256/512px packed RMA atlases for Android and 1024/2048px desktop textures with zero runtime bloat.",
+      "allowed_paths": [
+        "tools/",
+        "app/src/main/assets/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "ASSETS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "First benchmark .ptex pack exports valid packed RMA textures within Realme 12X 5G VRAM/APK size budget and passes regression checks."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#8 / Plan Order 2)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-03"
+    },
+    {
+      "stable_id": "REPO-28-03",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-CP1",
+      "title": "[Repo 3/11] Coordinate Godot Engine 4 (MIT) Linux/Windows desktop parity track (never embedded in Android)",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-02"
+      ],
+      "approved_scope": "Verify and export shared glTF 2.0 GLB assets, 33 CC0 WAVs, and 13+ engine-independent JSON specs for the separate Linux/Windows Godot 4 desktop project without modifying or duplicating Android InfinityEngine.",
+      "allowed_paths": [
+        "app/src/main/assets/specs/",
+        "tools/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "All portable JSON specs validate 1:1 against Android Kotlin constants; zero Godot binaries/libs embedded in Android APK."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#1 / Plan Order 3)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-04"
+    },
+    {
+      "stable_id": "REPO-28-04",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-P1",
+      "title": "[Repo 4/11] Jolt Physics (MIT) desktop Godot Jolt parity first, then optional profile-gated Android NDK eval",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-03"
+      ],
+      "approved_scope": "Validate Jolt Physics parity against all 7 physics/collision/stability/environment JSON specs on desktop first; evaluate bounded Android NDK/JNI prototype ONLY if profiling proves net value over zero-alloc Kotlin solvers.",
+      "allowed_paths": [
+        "app/src/main/assets/specs/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Parity benchmark recorded against all 7 physics/collision JSON specs; no duplicate physics runtime shipped in Android APK."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#3 / Plan Order 4)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-05"
+    },
+    {
+      "stable_id": "REPO-28-05",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-N1",
+      "title": "[Repo 5/11] Recast Navigation (Zlib) offline static navmesh baker and compact shared loader",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-04"
+      ],
+      "approved_scope": "Build offline Recast navmesh export matching Godot 4 NavigationServer3D and evaluate compact binary navmesh loading on Android while preserving crosswalk signal sync and NPC intelligence.",
+      "allowed_paths": [
+        "tools/",
+        "app/src/main/java/com/example/game/npc/",
+        "app/src/test/java/com/example/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Offline navmesh export validates across all 8 districts with zero regression to NpcNavigationSystem and crosswalk synchronization."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#4 / Plan Order 5)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-06"
+    },
+    {
+      "stable_id": "REPO-28-06",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-T1",
+      "title": "[Repo 6/11] FastNoise2 (MIT) offline deterministic terrain/biome node-graph and heightmap export",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-05"
+      ],
+      "approved_scope": "Author offline FastNoise2 deterministic seed/heightmap/splatmap pipeline consumable by Android TerrainSystem and desktop Godot while preserving existing 600m x 600m coastlines, roads, and save coordinates.",
+      "allowed_paths": [
+        "tools/",
+        "app/src/main/java/com/example/game/world/",
+        "app/src/test/java/com/example/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Deterministic heightmap parity verified across ARM64/x86_64 with zero shift to existing district road/building elevations."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#5 / Plan Order 6)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-07"
+    },
+    {
+      "stable_id": "REPO-28-07",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-T2",
+      "title": "[Repo 7/11] Terrain3D (MIT) desktop Godot 4 GDExtension paired with shared 16-bit heightmap/splatmap contract",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-06"
+      ],
+      "approved_scope": "Define and verify shared 16-bit heightmap/splatmap/region JSON contract consumed by Terrain3D on desktop Godot 4 and matched 1:1 by Android TerrainSystem (never embedded in Android native engine).",
+      "allowed_paths": [
+        "app/src/main/assets/specs/",
+        "tools/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Heightmap/splatmap contract validates 1:1 against Android TerrainSystem sampling without breaking existing saves."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#11 / Plan Order 7)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-08"
+    },
+    {
+      "stable_id": "REPO-28-08",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-FX1",
+      "title": "[Repo 8/11] Effekseer (MIT) offline flipbook/particle specs + desktop GDExtension / optional Android JNI",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-07"
+      ],
+      "approved_scope": "Establish offline Effekseer flipbook atlas + JSON particle spec workflow for Android (zero initial NDK bloat) and EffekseerForGodot4 for desktop, profiling GPU fill-rate on Realme 12X 5G before any JNI step.",
+      "allowed_paths": [
+        "tools/",
+        "app/src/main/assets/",
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "ASSETS.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Exported flipbook/particle specs validate within Realme 12X 5G fill-rate budget and preserve VehicleFxSystem behavior."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#10 / Plan Order 8)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-09"
+    },
+    {
+      "stable_id": "REPO-28-09",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-A1",
+      "title": "[Repo 9/11] Ozz-Animation (MIT) profile-gated Android CPU skinning evaluation only",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-08"
+      ],
+      "approved_scope": "Capture Realme 12X 5G SkeletalAnimator CPU skinning telemetry; evaluate Ozz-Animation NDK/JNI ONLY if hardware profiling proves bottleneck (or mark NOT_APPLICABLE with owner approval if Kotlin skinning is within budget).",
+      "allowed_paths": [
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Real Realme 12X 5G animation CPU ms baseline recorded; universal 43-clip glTF 2.0 character GLBs remain untouched."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#7 / Plan Order 9)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-10"
+    },
+    {
+      "stable_id": "REPO-28-10",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-R1",
+      "title": "[Repo 10/11] The-Forge (Apache-2.0) non-conflicting shader/PBR architectural reference audit only",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-09"
+      ],
+      "approved_scope": "Conduct strictly non-conflicting PBR/shadow/culling reference audit for GLSL ES 3.00 without ever embedding The-Forge as a second renderer alongside InfinityEngine or Godot 4.",
+      "allowed_paths": [
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Audit report documents selective GLSL ES 3.00 reference learnings with zero competing renderer dependencies added."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#2 / Plan Order 10)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "REPO-28-11"
+    },
+    {
+      "stable_id": "REPO-28-11",
+      "pack_part": "28",
+      "original_phase_id": "Phase 4-TECH-V1",
+      "title": "[Repo 11/11] UnityVoxelTools incompatible direct C# check and optional clean voxel equivalent scope eval",
+      "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
+      "dependencies": [
+        "REPO-28-10"
+      ],
+      "approved_scope": "Confirm zero UnityEngine C# import; either scope an original engine-independent greedy-meshing/marching-cubes pipeline if voxel gameplay is approved or mark NOT_APPLICABLE with owner approval.",
+      "allowed_paths": [
+        "REPOSITORY_INTEGRATION_TRACKER.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Zero UnityEngine C# files present; explicit owner decision recorded (scoped clean equivalent or NOT_APPLICABLE)."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#9 / Plan Order 11)",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "INTAKE-29"
+    },
+    {
+      "stable_id": "INTAKE-29",
+      "pack_part": "29",
+      "original_phase_id": "GOVERNANCE-29",
+      "title": "Future feature intake governance workflow (on-demand after GATE-04 once 29-FUTURE-FEATURE-INTAKE.md is uploaded)",
+      "priority_band": "P5_INTAKE_AND_RELEASE",
+      "dependencies": [
+        "GATE-04"
+      ],
+      "approved_scope": "Standing workflow allowing Roshan to add unlimited future features without disturbing accepted history or active gates once 29-FUTURE-FEATURE-INTAKE.md is uploaded; may be marked NOT_APPLICABLE with owner approval if unused before release candidate.",
+      "allowed_paths": [
+        "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md",
+        "INFINITY_MASTER_PLAN.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Any newly added feature proposal preserves all accepted history[], keeps DAG acyclic with zero duplicate IDs, and requires explicit owner approval before scheduling."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "docs/prompt-pack/CONTROL-COMMANDS.md#Add-future-feature",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": "RELEASE-30"
+    },
+    {
+      "stable_id": "RELEASE-30",
+      "pack_part": "30",
+      "original_phase_id": "RELEASE-CANDIDATE",
+      "title": "Final production readiness, complete physical Realme 12X 5G sign-off, and APK/AAB verification",
+      "priority_band": "P5_INTAKE_AND_RELEASE",
+      "dependencies": [
+        "RESILIENCE-27A",
+        "REPO-28-11"
+      ],
+      "approved_scope": "Verify complete approved roadmap closure, all 125+ physical Realme 12X 5G checkpoints signed off, Play Policy / offline privacy compliance, immutable source digest, and signed release/debug APK/AAB verification. Requires Part 30 upload.",
+      "allowed_paths": [
+        "PENDING_DEVICE_TESTS.md",
+        "INFINITY_MASTER_PLAN.md",
+        "INFINITY_PROGRESS.json",
+        "INFINITY_HANDOFF.md",
+        "docs/prompt-pack/PACK_REGISTRY.md"
+      ],
+      "measurable_acceptance_tests": [
+        "Zero pending mandatory tasks remain; all required physical Realme 12X 5G checkpoints are observed PASS.",
+        "Final APK/AAB SHA-256, offline privacy audit, and full regression suite independently verified by Dot."
+      ],
+      "status": "NOT_STARTED",
+      "candidate_revision": null,
+      "apk_sha256": null,
+      "evidence_location": "PENDING_DEVICE_TESTS.md; INFINITY_MASTER_PLAN.md",
+      "dot_verdict": "PENDING",
+      "owner_acceptance": "PENDING",
+      "next_eligible_id": null
+    }
+  ]
+}

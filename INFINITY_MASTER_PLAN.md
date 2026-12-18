@@ -1,7 +1,7 @@
 # Project Infinity: Open World — Resumable Master Plan (`INFINITY_MASTER_PLAN.md`)
 
-> **Task ID:** `ROADMAP-03` (Prompt Pack Part 03 — `03-PERSISTENT-ROADMAP.md`)  
-> **Task Type:** Documentation-only resumable roadmap & machine-readable progress ledger creation (zero runtime, Gradle, signing, asset, or save modifications)  
+> **Task ID:** `ROADMAP-03` — **Candidate Revision 2 (`ROADMAP-03-R2`)** (Prompt Pack Part 03 — `03-PERSISTENT-ROADMAP.md`)  
+> **Task Type:** Documentation-only resumable roadmap & machine-readable progress ledger repair (zero runtime, Gradle, signing, asset, or save modifications)  
 > **Android Baseline on Disk:** `applicationId = "com.aistudio.projectinfinity.vqxkrm"`, `namespace = "com.example"`, `BUILD_REVISION = "PHASE-3.3.6"`, `versionName = "3.3.6"`, `versionCode = 26`  
 > **Unchanged 243-File Source/Build Digest (`LC_ALL=C`):** `02077358c528df3612c72e91ca32347b97d9307110f55c59d25c999edeffd1fb`  
 > **Prior Accepted Gates:** `SETUP-00` (`OWNER_ACCEPTED`), `AUDIT-01-R2` (`DOT_PASS` + `OWNER_ACCEPTED`), `BASELINE-02-R2` (`OWNER_ACCEPTED` via owner-relayed `"pass and continue"` in chat; verbatim Dot report text not pasted)  
@@ -146,30 +146,36 @@ Rather than duplicating or overwriting Project Infinity's existing canonical doc
 | 8 | `REPO-28-08` | `Phase 4-TECH-FX1` | `Effekseer` (`effekseer/Effekseer`, MIT) — offline flipbook/particle specs + desktop GDExtension / optional Android JNI | Not integrated (`0` files) | `["REPO-28-07"]` | `NOT_STARTED` | `REPO-28-09` |
 | 9 | `REPO-28-09` | `Phase 4-TECH-A1` | `Ozz-Animation` (`guillaumeblanc/ozz-animation`, MIT) — profile-gated Android CPU skinning evaluation only | Not integrated (`0` files) | `["REPO-28-08"]` | `NOT_STARTED` | `REPO-28-10` |
 | 10 | `REPO-28-10` | `Phase 4-TECH-R1` | `The-Forge` (`ConfettiFX/The-Forge`, Apache-2.0) — non-conflicting shader/PBR architectural reference audit only | Not integrated (`0` files; never duplicate renderer) | `["REPO-28-09"]` | `NOT_STARTED` | `REPO-28-11` |
-| 11 | `REPO-28-11` | `Phase 4-TECH-V1` | `UnityVoxelTools` (MIT / Unity C#-coupled) — incompatible direct import; scope eval for clean voxel equivalent if needed | Not integrated (`0` files; incompatible C#) | `["REPO-28-10"]` | `NOT_STARTED` | `INTAKE-29` |
+| 11 | `REPO-28-11` | `Phase 4-TECH-V1` | `UnityVoxelTools` (MIT / Unity C#-coupled) — incompatible direct import; scope eval for clean voxel equivalent if needed | Not integrated (`0` files; incompatible C#) | `["REPO-28-10"]` | `NOT_STARTED` | `RELEASE-30` |
 
-### 4.6 Priority 5 — Future Feature Intake & Release Candidate (Parts `29`–`30`)
+### 4.6 Priority 5 — Future Feature Intake (On-Demand) & Release Candidate (Parts `29`–`30`)
 
 | Stable ID | Pack Part | Original Phase ID | Title | Dependencies | Status | Next Eligible ID |
 |---|---|---|---|---|---|---|
-| `INTAKE-29` | `29` | `GOVERNANCE-29` | Future feature intake workflow (`29-FUTURE-FEATURE-INTAKE.md`; invokable on demand after `GATE-04`, or owner-approved `NOT_APPLICABLE` if unused before RC) | `["GATE-04"]` | `NOT_STARTED` | `RELEASE-30` |
+| `INTAKE-29` | `29` | `GOVERNANCE-29` | Future feature intake workflow (`ON_DEMAND_REQUIRES_OWNER_REQUEST`; requires `29-FUTURE-FEATURE-INTAKE.md` + explicit owner request; never auto-selected) | `["GATE-04"]` | `NOT_STARTED` | `null` |
 | `RELEASE-30` | `30` | `RELEASE-CANDIDATE` | Final production readiness, full 125+ physical Realme 12X 5G checkpoint sign-off & APK/AAB verification | `["RESILIENCE-27A", "REPO-28-11"]` | `NOT_STARTED` | `null` |
 
 ---
 
 ## 5. Deterministic Next-Task Selection, Atomic Checkpointing & Fresh-Session Resume Protocol
 
-### 5.1 Deterministic Next-Task Rule (Zero Ambiguity)
-1. **Single-Active-Task Lock:** If any task in `INFINITY_PROGRESS.json` has status `IN_PROGRESS`, `CANDIDATE_READY`, `DOT_FAIL`, or `DOT_PASS`, that exact task is the active task and **must** reach `OWNER_ACCEPTED` (via matching independent Dot `PASS` + explicit owner `Continue`) before any new task may begin.
-2. **Next Eligible Selection:** When zero tasks are active, iterate `INFINITY_PROGRESS.json.tasks` in exact array order and select the **first** task where `status == "NOT_STARTED"` and every ID in `dependencies` has status `OWNER_ACCEPTED` or `NOT_APPLICABLE`.
-3. **Current State (`ROADMAP-03`):**
-   - Active task: **`ROADMAP-03`** (`CANDIDATE_READY`, awaiting Dot verification).
-   - Deterministic next eligible task upon `ROADMAP-03` `DOT_PASS` + Roshan `Continue`: **`GATE-04`** (Prompt Pack Part `04`, already installed at `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md`).
+### 5.1 Deterministic Next-Task Rule (Zero Ambiguity — Repaired in `ROADMAP-03-R2`)
+Every task in `INFINITY_PROGRESS.json` declares `required_pack_module`, `selection_mode` (`"STANDARD"` or `"ON_DEMAND_REQUIRES_OWNER_REQUEST"`), and `explicit_owner_request_present` (`true`/`false`). A cold-start selector MUST evaluate these gates in strict order:
+
+1. **Blocking-Status Hard Stop (Includes `BLOCKED`):** If **any** task in `INFINITY_PROGRESS.json` has `status` in `["IN_PROGRESS", "CANDIDATE_READY", "DOT_FAIL", "DOT_PASS", "BLOCKED"]`, **STOP progression immediately** (`outcome = "HALT_BLOCKING_STATUS"`, `selected_next = null`). Report the exact blocking task(s) to Roshan. **Never** skip past a `BLOCKED` or unresolved active task to select any later or on-demand task.
+2. **On-Demand & Explicit Owner Request Gate:** Tasks with `selection_mode == "ON_DEMAND_REQUIRES_OWNER_REQUEST"` (currently `INTAKE-29`) are **excluded from automatic selection** unless `explicit_owner_request_present == true` **and** their `required_pack_module` exists on disk. If `explicit_owner_request_present == true` while no blocking status exists and dependencies are satisfied, verify `required_pack_module` exists on disk (if missing, return `HALT_MISSING_MODULE` and request the upload; never run an unuploaded module).
+3. **Earliest Dependency-Ready Standard Task & Required Module Availability Gate:** Iterate `INFINITY_PROGRESS.json.tasks` in exact topological array order and locate the **first** task with `selection_mode == "STANDARD"`, `status == "NOT_STARTED"`, and all `dependencies` in `["OWNER_ACCEPTED", "NOT_APPLICABLE"]`:
+   - Check that `required_pack_module` exists on disk under `docs/prompt-pack/`.
+   - If `required_pack_module` is **missing**, **STOP progression immediately** (`outcome = "HALT_MISSING_MODULE"`, `selected_next = null`, reporting `pending_task_id` and `missing_module`) and ask Roshan to upload the module (or explicitly approve scope). **Never** skip past a missing-module task.
+   - If `required_pack_module` **exists**, return `outcome = "SELECT_NEXT"`, `selected_next = task.stable_id`.
+4. **Current Disk State (`ROADMAP-03-R2`):**
+   - Active blocking task: **`ROADMAP-03`** (`CANDIDATE_READY`, awaiting independent Dot verification -> `HALT_BLOCKING_STATUS`, `GATE-04` strictly on hold).
+   - Deterministic next eligible task upon `ROADMAP-03` `DOT_PASS` + Roshan `Continue`: **`GATE-04`** (`selection_mode = "STANDARD"`, `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md` present on disk).
 
 ### 5.2 Atomic Ledger Checkpointing & Reload Verification
 Whenever `INFINITY_PROGRESS.json` is updated:
 1. Write updated JSON to a temporary file (`INFINITY_PROGRESS.json.tmp`), never mutating history entries in place (append new transitions to `history[]`).
-2. Validate JSON syntax, unique `stable_id`s, zero orphan `dependencies` or `next_eligible_id` references, strict acyclicity (DAG), exact 8-value status enum, and single-active-task invariant.
+2. Validate JSON syntax, unique `stable_id`s, zero orphan `dependencies` or `next_eligible_id` references, strict acyclicity (DAG), exact 8-value status enum, blocking-status stop invariant, required module / on-demand eligibility fields, and simulated selector regressions.
 3. Atomically move `.tmp` -> `INFINITY_PROGRESS.json` and immediately reload + re-run the validator to prove consistency on disk.
 4. Refresh `INFINITY_HANDOFF.md` with the exact final SHA-256 hashes of every candidate artifact and the unchanged/updated 243-file `LC_ALL=C` source/build digest.
 
@@ -177,5 +183,17 @@ Whenever `INFINITY_PROGRESS.json` is updated:
 A brand-new AI Studio session resumes cleanly by executing these exact steps without relying on chat memory:
 1. Read `INFINITY_PROGRESS.json`, `INFINITY_MASTER_PLAN.md`, `INFINITY_HANDOFF.md`, `docs/prompt-pack/PACK_REGISTRY.md`, `INFINITY_BASELINE.md`, `INFINITY_FILE_INVENTORY.md`, and `INFINITY_CAPABILITIES.md`.
 2. Recompute the `LC_ALL=C` 243-file source/build digest and document SHA-256 hashes, comparing them against `INFINITY_HANDOFF.md` and `INFINITY_PROGRESS.json`.
-3. Run the deterministic next-task selector (Section 5.1) and verify zero orphan dependencies / duplicate IDs.
-4. Report the exact active task, candidate revision/hashes, blocking checks, and next eligible task to Roshan — **never** restarting accepted tasks, **never** skipping Dot QA, and **never** treating a resume check as owner acceptance.
+3. Run the deterministic next-task selector (Section 5.1) against the real disk state of `docs/prompt-pack/` and verify zero orphan dependencies / duplicate IDs.
+4. Report the exact active/blocking task, candidate revision/hashes, missing modules (if any), and next eligible task to Roshan — **never** restarting accepted tasks, **never** skipping `BLOCKED` work, **never** offering unrequested/unuploaded on-demand work, **never** skipping Dot QA, and **never** treating a resume check as owner acceptance.
+
+### 5.4 Simulated Selector Regression Suite (`SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE`)
+> **Fixture Label:** All scenarios below are **disposable in-memory simulated regressions** (`SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE`) mirrored in `INFINITY_PROGRESS.json` under `governance.simulated_selector_regressions`. They never modify real disk state or accepted history.
+
+| Fixture ID | Simulated In-Memory Ledger & Disk State | Required Deterministic Selector Outcome |
+|---|---|---|
+| `REG-SIM-01` *(Dot `ROADMAP-03` Repro)* | `ROADMAP-03 = OWNER_ACCEPTED`, `GATE-04 = OWNER_ACCEPTED`, `BUILD-05A = BLOCKED`, `docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md` absent, `INTAKE-29.explicit_owner_request_present = false` | **`HALT_BLOCKING_STATUS`** (`blocking_tasks = ["BUILD-05A"]`, `selected_next = null`). Must **NOT** skip `BUILD-05A` and must **NOT** return `INTAKE-29`. |
+| `REG-SIM-02` *(Missing Module Guard)* | `ROADMAP-03 = OWNER_ACCEPTED`, `GATE-04 = OWNER_ACCEPTED`, `BUILD-05A = NOT_STARTED`, `docs/prompt-pack/05-BUILD-AND-SAVE-BASELINE.md` absent, `29-FUTURE-FEATURE-INTAKE.md` absent, `INTAKE-29.explicit_owner_request_present = false` | **`HALT_MISSING_MODULE`** (`pending_task_id = "BUILD-05A"`, `missing_module = "docs/prompt-pack/05-BUILD-AND-SAVE-BASELINE.md"`, `selected_next = null`). Must **NOT** fall through to `INTAKE-29`. |
+| `REG-SIM-03` *(Unrequested On-Demand Guard)* | All scheduled tasks through `REPO-28-11` = `OWNER_ACCEPTED`, `INTAKE-29 = NOT_STARTED` (`explicit_owner_request_present = false`, `29-FUTURE-FEATURE-INTAKE.md` absent), `30-RELEASE-CANDIDATE.md` present | Must **NOT** auto-select `INTAKE-29`; evaluates `RELEASE-30` (`SELECT_NEXT = "RELEASE-30"` when module present, or `HALT_MISSING_MODULE` for `30-RELEASE-CANDIDATE.md` when absent). |
+| `REG-SIM-04` *(Requested On-Demand Missing Module Guard)* | `ROADMAP-03 = OWNER_ACCEPTED`, `GATE-04 = OWNER_ACCEPTED`, `BUILD-05A = NOT_STARTED`, `INTAKE-29.explicit_owner_request_present = true`, `29-FUTURE-FEATURE-INTAKE.md` absent | **`HALT_MISSING_MODULE`** (`pending_task_id = "INTAKE-29"`, `missing_module = "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md"`, `selected_next = null`). |
+| `REG-SIM-05` *(Blocked Precedence Over On-Demand)* | `ROADMAP-03 = OWNER_ACCEPTED`, `GATE-04 = OWNER_ACCEPTED`, `BUILD-05A = BLOCKED`, `INTAKE-29.explicit_owner_request_present = true`, `29-FUTURE-FEATURE-INTAKE.md` simulated present | **`HALT_BLOCKING_STATUS`** (`blocking_tasks = ["BUILD-05A"]`, `selected_next = null`). Active `BLOCKED` task halts progression even before on-demand work. |
+| `REG-SIM-06` *(Happy Path After `ROADMAP-03` Acceptance)* | `ROADMAP-03 = OWNER_ACCEPTED`, real disk `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md` present | **`SELECT_NEXT`** (`selected_next = "GATE-04"`). |

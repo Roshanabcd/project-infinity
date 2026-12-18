@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "ledger_name": "Project Infinity: Open World — Persistent Resumable Progress Ledger",
-  "generated_by_task": "ROADMAP-03",
-  "last_updated_utc": "2026-12-18T06:18:00Z",
+  "generated_by_task": "ROADMAP-03-R2",
+  "last_updated_utc": "2026-12-18T06:32:00Z",
   "project": {
     "name": "Project Infinity: Open World",
     "owner": "Roshan Sharma",
@@ -21,13 +21,13 @@
   "canonical_files": {
     "master_plan": {
       "path": "INFINITY_MASTER_PLAN.md",
-      "sha256": "93686401d610257332060cc226e0b253657c81cd00a56283c03c104b7b4bbd21",
-      "role": "Resumable merged roadmap & proposed ordering (Part 03)"
+      "sha256": "64e1e8a085b0d58d1b57036b764d2f053cb6e96462456412ed6e8cef914d836a",
+      "role": "Resumable merged roadmap & proposed ordering (Part 03 — ROADMAP-03-R2)"
     },
     "progress_ledger": {
       "path": "INFINITY_PROGRESS.json",
       "sha256": "RECORDED_IN_INFINITY_HANDOFF_MD_TO_AVOID_SELF_HASH_CYCLE",
-      "role": "Single machine-readable source of truth for micro-task state, DAG & history (Part 03)"
+      "role": "Single machine-readable source of truth for micro-task state, DAG & history (Part 03 — ROADMAP-03-R2)"
     },
     "candidate_handoff": {
       "path": "INFINITY_HANDOFF.md",
@@ -73,25 +73,153 @@
       "OWNER_ACCEPTED",
       "NOT_APPLICABLE"
     ],
+    "allowed_selection_modes": [
+      "STANDARD",
+      "ON_DEMAND_REQUIRES_OWNER_REQUEST"
+    ],
     "active_statuses_blocking_new_work": [
       "IN_PROGRESS",
       "CANDIDATE_READY",
       "DOT_FAIL",
-      "DOT_PASS"
+      "DOT_PASS",
+      "BLOCKED"
     ],
-    "deterministic_next_task_rule": "If any task is in [IN_PROGRESS, CANDIDATE_READY, DOT_FAIL, DOT_PASS], that single active task must reach OWNER_ACCEPTED first. Otherwise select the first task in tasks[] order whose status is NOT_STARTED and all dependencies are in [OWNER_ACCEPTED, NOT_APPLICABLE].",
+    "deterministic_next_task_rule": "Evaluate strictly in order: (1) BLOCKING-STATUS HARD STOP: If ANY task has status in [IN_PROGRESS, CANDIDATE_READY, DOT_FAIL, DOT_PASS, BLOCKED], STOP immediately (outcome=HALT_BLOCKING_STATUS, selected_next=null); never skip past BLOCKED or active work. (2) EXPLICIT ON-DEMAND CHECK: Tasks with selection_mode=ON_DEMAND_REQUIRES_OWNER_REQUEST (e.g. INTAKE-29) are excluded from auto-selection unless explicit_owner_request_present==true AND dependencies are in [OWNER_ACCEPTED, NOT_APPLICABLE]; when explicitly requested, require required_pack_module to exist on disk (else HALT_MISSING_MODULE). (3) STANDARD SEQUENTIAL & MODULE GATE: Select the first task in tasks[] order with selection_mode=STANDARD, status=NOT_STARTED, and all dependencies in [OWNER_ACCEPTED, NOT_APPLICABLE]; verify required_pack_module exists on disk (if absent, return HALT_MISSING_MODULE and selected_next=null — never skip to a later or on-demand task; if present, return SELECT_NEXT).",
     "atomic_checkpointing_protocol": [
       "Write updated ledger to INFINITY_PROGRESS.json.tmp while preserving immutable history[] entries.",
-      "Validate JSON syntax, unique stable_id, zero orphan dependencies/next_eligible_id, DAG acyclicity, strict 8-value status enum, and single-active-task lock.",
+      "Validate JSON syntax, unique stable_id, zero orphan dependencies/next_eligible_id, DAG acyclicity, strict 8-value status enum, BLOCKED hard-stop rule, required_pack_module + on-demand fields, and simulated selector regressions.",
       "Atomically rename INFINITY_PROGRESS.json.tmp to INFINITY_PROGRESS.json and reload from disk to confirm parity.",
       "Compute final SHA-256 of INFINITY_PROGRESS.json and all candidate artifacts into INFINITY_HANDOFF.md."
     ],
     "fresh_session_resume_protocol": [
       "Read INFINITY_PROGRESS.json, INFINITY_MASTER_PLAN.md, INFINITY_HANDOFF.md, docs/prompt-pack/PACK_REGISTRY.md, INFINITY_BASELINE.md, INFINITY_FILE_INVENTORY.md, and INFINITY_CAPABILITIES.md.",
       "Verify 243-file LC_ALL=C source/build digest and document SHA-256 hashes against INFINITY_HANDOFF.md.",
-      "Apply deterministic_next_task_rule without relying on chat memory.",
-      "Report active task, blocking checks, and next eligible task without restarting accepted work or skipping Dot QA."
+      "Run deterministic_next_task_rule against real docs/prompt-pack/ file existence without relying on chat memory.",
+      "Report exact blocking/active task, missing module (if any), and next eligible task without restarting accepted work, skipping BLOCKED work, auto-selecting unrequested/unuploaded on-demand work, or skipping Dot QA."
     ],
+    "simulated_selector_regressions": {
+      "fixture_label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE",
+      "description": "In-memory simulated selector regressions verifying BLOCKED hard-stop, missing pack module halt, and explicit owner-request gating for on-demand tasks (never modifying real disk state or history).",
+      "cases": [
+        {
+          "fixture_id": "REG-SIM-01",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — Exact Dot ROADMAP-03 FAIL repro",
+          "status_overrides": {
+            "ROADMAP-03": "OWNER_ACCEPTED",
+            "GATE-04": "OWNER_ACCEPTED",
+            "BUILD-05A": "BLOCKED"
+          },
+          "owner_request_overrides": {
+            "INTAKE-29": false
+          },
+          "installed_modules_override": null,
+          "expected_outcome": "HALT_BLOCKING_STATUS",
+          "expected_selected_next": null,
+          "expected_blocking_tasks": [
+            "BUILD-05A"
+          ],
+          "forbidden_selections": [
+            "INTAKE-29",
+            "BUILD-05B"
+          ]
+        },
+        {
+          "fixture_id": "REG-SIM-02",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — Missing required module halts instead of falling through",
+          "status_overrides": {
+            "ROADMAP-03": "OWNER_ACCEPTED",
+            "GATE-04": "OWNER_ACCEPTED"
+          },
+          "owner_request_overrides": {
+            "INTAKE-29": false
+          },
+          "installed_modules_override": null,
+          "expected_outcome": "HALT_MISSING_MODULE",
+          "expected_selected_next": null,
+          "expected_pending_task": "BUILD-05A",
+          "expected_missing_module": "docs/prompt-pack/05-BUILD-AND-SAVE-BASELINE.md",
+          "forbidden_selections": [
+            "INTAKE-29"
+          ]
+        },
+        {
+          "fixture_id": "REG-SIM-03",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — Unrequested on-demand INTAKE-29 never auto-selected before RELEASE-30",
+          "status_overrides": {
+            "ALL_STANDARD_UP_TO_REPO_28_11": "OWNER_ACCEPTED"
+          },
+          "owner_request_overrides": {
+            "INTAKE-29": false
+          },
+          "installed_modules_override": [
+            "docs/prompt-pack/30-RELEASE-CANDIDATE.md"
+          ],
+          "expected_outcome": "SELECT_NEXT",
+          "expected_selected_next": "RELEASE-30",
+          "forbidden_selections": [
+            "INTAKE-29"
+          ]
+        },
+        {
+          "fixture_id": "REG-SIM-04",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — Explicitly requested on-demand INTAKE-29 halts if module 29 is absent",
+          "status_overrides": {
+            "ROADMAP-03": "OWNER_ACCEPTED",
+            "GATE-04": "OWNER_ACCEPTED"
+          },
+          "owner_request_overrides": {
+            "INTAKE-29": true
+          },
+          "installed_modules_override": null,
+          "expected_outcome": "HALT_MISSING_MODULE",
+          "expected_selected_next": null,
+          "expected_pending_task": "INTAKE-29",
+          "expected_missing_module": "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md",
+          "forbidden_selections": [
+            "INTAKE-29",
+            "BUILD-05A"
+          ]
+        },
+        {
+          "fixture_id": "REG-SIM-05",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — BLOCKED task halts progression even when on-demand work is requested and uploaded",
+          "status_overrides": {
+            "ROADMAP-03": "OWNER_ACCEPTED",
+            "GATE-04": "OWNER_ACCEPTED",
+            "BUILD-05A": "BLOCKED"
+          },
+          "owner_request_overrides": {
+            "INTAKE-29": true
+          },
+          "installed_modules_override": [
+            "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md"
+          ],
+          "expected_outcome": "HALT_BLOCKING_STATUS",
+          "expected_selected_next": null,
+          "expected_blocking_tasks": [
+            "BUILD-05A"
+          ],
+          "forbidden_selections": [
+            "INTAKE-29"
+          ]
+        },
+        {
+          "fixture_id": "REG-SIM-06",
+          "label": "SIMULATED_REGRESSION_FIXTURE_NOT_REAL_EVIDENCE — Accepting ROADMAP-03 deterministically selects installed GATE-04",
+          "status_overrides": {
+            "ROADMAP-03": "OWNER_ACCEPTED"
+          },
+          "owner_request_overrides": {},
+          "installed_modules_override": null,
+          "expected_outcome": "SELECT_NEXT",
+          "expected_selected_next": "GATE-04",
+          "forbidden_selections": [
+            "INTAKE-29",
+            "BUILD-05A"
+          ]
+        }
+      ]
+    },
     "honesty_disclosures": {
       "automated_tests_attribution": "206/206 pure-JVM tests across 27 suites, 4 Python asset validators, and 13/13 JSON specs are AI Studio-reported (raw app/build/ outputs are excluded from source ZIP exports and not independently verified by Dot). Robolectric (2 suites) BLOCKED by Maven Central HTTP 429; Instrumented (1 suite) BLOCKED (no emulator/ADB).",
       "physical_device_checkpoints_pending": 125,
@@ -164,13 +292,32 @@
       "candidate": "ROADMAP-03-R1",
       "transition": "NOT_STARTED -> CANDIDATE_READY",
       "actor": "AI Studio",
-      "evidence": "Created INFINITY_MASTER_PLAN.md (93686401d610257332060cc226e0b253657c81cd00a56283c03c104b7b4bbd21) and INFINITY_PROGRESS.json; refreshed INFINITY_HANDOFF.md & docs/prompt-pack/PACK_REGISTRY.md; zero runtime changes (02077358...); stopped for independent Dot verification."
+      "evidence": "Created INFINITY_MASTER_PLAN.md (93686401d610257332060cc226e0b253657c81cd00a56283c03c104b7b4bbd21) and INFINITY_PROGRESS.json (6d2eb06fd94434f10cd01836995bd2a6d9de90b797decdc91d140d90821e8eb0); refreshed INFINITY_HANDOFF.md (3472c04a...) & PACK_REGISTRY.md; zero runtime changes (02077358...)."
+    },
+    {
+      "event_id": "HIST-007",
+      "task_id": "ROADMAP-03",
+      "candidate": "ROADMAP-03-R1",
+      "transition": "CANDIDATE_READY -> DOT_FAIL",
+      "actor": "Dot (Independent QA)",
+      "evidence": "Verbatim Dot FAIL — ROADMAP-03 pasted in chat: resume/selector rule omitted BLOCKED from active_statuses_blocking_new_work; setting BUILD-05A=BLOCKED after ROADMAP-03/GATE-04 acceptance skipped to unuploaded, unrequested INTAKE-29. Requested doc-only repair plus simulated regression and kept GATE-04 on hold."
+    },
+    {
+      "event_id": "HIST-008",
+      "task_id": "ROADMAP-03",
+      "candidate": "ROADMAP-03-R2",
+      "transition": "DOT_FAIL -> CANDIDATE_READY",
+      "actor": "AI Studio",
+      "evidence": "Repaired INFINITY_MASTER_PLAN.md (64e1e8a085b0d58d1b57036b764d2f053cb6e96462456412ed6e8cef914d836a) and INFINITY_PROGRESS.json: added BLOCKED to active_statuses_blocking_new_work, added required_pack_module + selection_mode + explicit_owner_request_present to all 50 tasks, added 6 simulated selector regressions (REG-SIM-01..06), refreshed INFINITY_HANDOFF.md & PACK_REGISTRY.md, kept GATE-04 on hold, zero runtime changes (02077358...)."
     }
   ],
   "tasks": [
     {
       "stable_id": "SETUP-00",
       "pack_part": "00",
+      "required_pack_module": "docs/prompt-pack/00-START-HERE.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": true,
       "original_phase_id": "GOVERNANCE-00",
       "title": "Install Modular Master Prompt Pack (00-04 + guides) and register baseline without runtime edits",
       "priority_band": "P0_GOVERNANCE",
@@ -194,6 +341,9 @@
     {
       "stable_id": "AUDIT-01",
       "pack_part": "01",
+      "required_pack_module": "docs/prompt-pack/01-FILE-AND-CAPABILITY-AUDIT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": true,
       "original_phase_id": "AUDIT-PHASE-3.3.6",
       "title": "Exhaustive read-only file inventory and capability audit (AUDIT-01-R2)",
       "priority_band": "P0_GOVERNANCE",
@@ -223,6 +373,9 @@
     {
       "stable_id": "BASELINE-02",
       "pack_part": "02",
+      "required_pack_module": "docs/prompt-pack/02-BASELINE-STATE.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": true,
       "original_phase_id": "BASELINE-PHASE-3.3.6",
       "title": "Reconcile reported history vs actual disk state, defects, mic system, and saves (BASELINE-02-R2)",
       "priority_band": "P0_GOVERNANCE",
@@ -251,13 +404,16 @@
     {
       "stable_id": "ROADMAP-03",
       "pack_part": "03",
+      "required_pack_module": "docs/prompt-pack/03-PERSISTENT-ROADMAP.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": true,
       "original_phase_id": "ROADMAP-PHASE-3.3.6",
       "title": "Create resumable INFINITY_MASTER_PLAN.md and INFINITY_PROGRESS.json progress ledger",
       "priority_band": "P0_GOVERNANCE",
       "dependencies": [
         "BASELINE-02"
       ],
-      "approved_scope": "Create INFINITY_MASTER_PLAN.md and INFINITY_PROGRESS.json linking existing canonical docs untouched, merging verified phase IDs, audited gaps, 4 reported defects, 11-repository sequential order, and Prompt Pack modules 00-30 with strict schema, DAG integrity, deterministic next task, and fresh-session resume protocol.",
+      "approved_scope": "Create INFINITY_MASTER_PLAN.md and INFINITY_PROGRESS.json linking existing canonical docs untouched, merging verified phase IDs, audited gaps, 4 reported defects, 11-repository sequential order, and Prompt Pack modules 00-30 with strict schema, DAG integrity, BLOCKED hard-stop + module availability + explicit owner-request gating for on-demand tasks, simulated selector regressions, and fresh-session resume protocol.",
       "allowed_paths": [
         "INFINITY_MASTER_PLAN.md",
         "INFINITY_PROGRESS.json",
@@ -265,22 +421,26 @@
         "docs/prompt-pack/PACK_REGISTRY.md"
       ],
       "measurable_acceptance_tests": [
-        "INFINITY_PROGRESS.json parses cleanly as valid JSON with all 50 micro-tasks containing every required Part 03 field.",
+        "INFINITY_PROGRESS.json parses cleanly as valid JSON with all 50 micro-tasks containing every required Part 03 field plus required_pack_module, selection_mode, and explicit_owner_request_present.",
         "Zero duplicate stable_ids, zero orphan dependencies or next_eligible_id pointers, strictly acyclic DAG, and valid 8-value status enum.",
-        "Deterministic next task resolves cleanly to active ROADMAP-03 -> next eligible GATE-04 on fresh reload with zero chat reliance.",
+        "BLOCKED status halts progression (included in active_statuses_blocking_new_work), missing required_pack_module halts without skipping, and on-demand INTAKE-29 requires explicit_owner_request_present==true and uploaded module 29.",
+        "All 6 simulated selector regressions (REG-SIM-01..06, including Dot's exact BUILD-05A=BLOCKED repro) pass deterministically on fresh reload with zero chat reliance.",
         "All verified AUDIT-01-R2 / BASELINE-02-R2 artifacts and 243-file LC_ALL=C source/build digest (02077358...) remain byte-for-byte unchanged."
       ],
       "status": "CANDIDATE_READY",
-      "candidate_revision": "PHASE-3.3.6 / ROADMAP-03-R1 (doc-only)",
+      "candidate_revision": "PHASE-3.3.6 / ROADMAP-03-R2 (doc-only)",
       "apk_sha256": null,
       "evidence_location": "INFINITY_MASTER_PLAN.md; INFINITY_PROGRESS.json; INFINITY_HANDOFF.md; docs/prompt-pack/PACK_REGISTRY.md",
-      "dot_verdict": "PENDING",
+      "dot_verdict": "PENDING (R2 re-verification after R1 DOT_FAIL)",
       "owner_acceptance": "PENDING",
       "next_eligible_id": "GATE-04"
     },
     {
       "stable_id": "GATE-04",
       "pack_part": "04",
+      "required_pack_module": "docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "GATE-PROTOCOL-04",
       "title": "Verify Dot QA gate enforcement, candidate hash binding, and context-loss recovery with labeled simulated fixtures",
       "priority_band": "P0_GOVERNANCE",
@@ -310,6 +470,9 @@
     {
       "stable_id": "BUILD-05A",
       "pack_part": "05",
+      "required_pack_module": "docs/prompt-pack/05-BUILD-AND-SAVE-BASELINE.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.6",
       "title": "Fix Kotlin compiler warning, verify all 5 save schema migrations, and bind clean baseline debug APK",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -340,6 +503,9 @@
     {
       "stable_id": "BUILD-05B",
       "pack_part": "05",
+      "required_pack_module": "docs/prompt-pack/05-BUILD-AND-SAVE-BASELINE.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.6",
       "title": "Physical Realme 12X 5G baseline install, launch, and existing-save preservation verification",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -367,6 +533,9 @@
     {
       "stable_id": "VOICE-06A",
       "pack_part": "06",
+      "required_pack_module": "docs/prompt-pack/06-NPC-VOICE-REGRESSION.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.5-A / 3.3.5-B / 3.3.6",
       "title": "Automated regression audit of 7-gate mic authorization, 3-layer echo guard, cancel races, and text fallback",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -396,6 +565,9 @@
     {
       "stable_id": "VOICE-06B",
       "pack_part": "06",
+      "required_pack_module": "docs/prompt-pack/06-NPC-VOICE-REGRESSION.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.5-A / 3.3.5-B / 3.3.6",
       "title": "Physical Realme 12X 5G voice, mic, echo-bleed, Airplane-Mode fallback, and green mic indicator check",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -423,6 +595,9 @@
     {
       "stable_id": "AUDIO-07A",
       "pack_part": "07",
+      "required_pack_module": "docs/prompt-pack/07-VEHICLE-ENGINE-AUDIO.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R5",
       "title": "Repair weak/missing vehicle engine audio synthesis harmonics, mix ceiling, and pooled SFX channels",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -453,6 +628,9 @@
     {
       "stable_id": "AUDIO-07B",
       "pack_part": "07",
+      "required_pack_module": "docs/prompt-pack/07-VEHICLE-ENGINE-AUDIO.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R5",
       "title": "Physical Realme 12X 5G speaker engine-audio, ignition, and SFX overlap verification",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -480,6 +658,9 @@
     {
       "stable_id": "ENTRY-08A",
       "pack_part": "08",
+      "required_pack_module": "docs/prompt-pack/08-VEHICLE-ENTRY-EXIT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R1",
       "title": "Prevent unintended vehicle entry via facing/intent gating, HUD spacing, and camera_look_pad hardening",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -511,6 +692,9 @@
     {
       "stable_id": "ENTRY-08B",
       "pack_part": "08",
+      "required_pack_module": "docs/prompt-pack/08-VEHICLE-ENTRY-EXIT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R1",
       "title": "Physical Realme 12X 5G walk-past, NPC-near-vehicle, camera-drag, and safe exit verification",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -538,6 +722,9 @@
     {
       "stable_id": "BIKE-09A",
       "pack_part": "09",
+      "required_pack_module": "docs/prompt-pack/09-MOTORBIKE-HANDLING.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R2 / 3.3.4-R8",
       "title": "Calibrate motorbike and bicycle launch curve, throttle feel, lean, and portable JSON spec parity",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -570,6 +757,9 @@
     {
       "stable_id": "BIKE-09B",
       "pack_part": "09",
+      "required_pack_module": "docs/prompt-pack/09-MOTORBIKE-HANDLING.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R2 / 3.3.4-R8",
       "title": "Physical Realme 12X 5G timed motorbike acceleration, cornering lean, and stability verification",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -597,6 +787,9 @@
     {
       "stable_id": "COLLISION-10A",
       "pack_part": "10",
+      "required_pack_module": "docs/prompt-pack/10-COLLISIONS-AND-RECOVERY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R1,R3,R4,R5,R9",
       "title": "Improve perceived vehicle collision impact feedback, camera impulse, SFX, and recovery preserving SAT OBB specs",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -627,6 +820,9 @@
     {
       "stable_id": "COLLISION-10B",
       "pack_part": "10",
+      "required_pack_module": "docs/prompt-pack/10-COLLISIONS-AND-RECOVERY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 3.3.4-R1,R3,R4,R5,R9",
       "title": "Physical Realme 12X 5G vehicle/prop/pedestrian collision and recovery verification",
       "priority_band": "P1_REGRESSIONS_AND_DEFECTS",
@@ -653,6 +849,9 @@
     {
       "stable_id": "PLAYER-11A",
       "pack_part": "11",
+      "required_pack_module": "docs/prompt-pack/11-PLAYER-CONTROLS.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 1 / 2.1 / 3.3.4-R6",
       "title": "Polish on-foot player movement, jump/crouch/sprint feel, camera collision, and touch ergonomics",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -682,6 +881,9 @@
     {
       "stable_id": "PLAYER-11B",
       "pack_part": "11",
+      "required_pack_module": "docs/prompt-pack/11-PLAYER-CONTROLS.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 1 / 2.1 / 3.3.4-R6",
       "title": "Physical Realme 12X 5G controls, camera, and 5-surface footstep audio verification",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -708,6 +910,9 @@
     {
       "stable_id": "WORLD-12A",
       "pack_part": "12",
+      "required_pack_module": "docs/prompt-pack/12-WORLD-STREAMING.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.2 / 3.3.4-R7",
       "title": "Stabilize 36-sector streamed open-world geography, district seams, bridges, and terrain continuity",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -736,6 +941,9 @@
     {
       "stable_id": "RENDER-13A",
       "pack_part": "13",
+      "required_pack_module": "docs/prompt-pack/13-RENDERING-AND-VISUALS.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.4 / 3.3.4-O1,O2",
       "title": "Polish mobile OpenGL ES 3.0 PBR rendering, shadows, cockpits, and original visual assets",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -766,6 +974,9 @@
     {
       "stable_id": "ENV-14A",
       "pack_part": "14",
+      "required_pack_module": "docs/prompt-pack/14-DYNAMIC-ENVIRONMENT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.4 (LOCKED)",
       "title": "Implement dynamic 24-hour time-of-day lighting via DynamicAtmosphereHook and portable spec",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -797,6 +1008,9 @@
     {
       "stable_id": "ENV-14B",
       "pack_part": "14",
+      "required_pack_module": "docs/prompt-pack/14-DYNAMIC-ENVIRONMENT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.4 (LOCKED)",
       "title": "Implement offline WeatherManager, dynamic ambient soundscape, and TrafficWeatherHook reactions",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -828,6 +1042,9 @@
     {
       "stable_id": "NPC-15A",
       "pack_part": "15",
+      "required_pack_module": "docs/prompt-pack/15-NPC-LIFE-AND-SOCIAL-AI.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.5-C+ (LOCKED)",
       "title": "Implement cross-NPC social reactivity, shared social groups, and offline district rumors atop Phase 3.3.6",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -857,6 +1074,9 @@
     {
       "stable_id": "NPC-15B",
       "pack_part": "15",
+      "required_pack_module": "docs/prompt-pack/15-NPC-LIFE-AND-SOCIAL-AI.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.4 (LOCKED)",
       "title": "Implement NpcDailyRoutineProvider commute schedules, shift occupancy, and weather-reactive routines",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -887,6 +1107,9 @@
     {
       "stable_id": "TRAFFIC-16A",
       "pack_part": "16",
+      "required_pack_module": "docs/prompt-pack/16-TRAFFIC-AND-TRANSPORT.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.2 / 3.4",
       "title": "Polish autonomous traffic AI, signals, overtaking, rush-hour density cadence, and P32 verification",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -916,6 +1139,9 @@
     {
       "stable_id": "VEH-17A",
       "pack_part": "17",
+      "required_pack_module": "docs/prompt-pack/17-VEHICLE-SYSTEM-EXPANSION.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.3 / 4+ (LOCKED)",
       "title": "Complete approved vehicle system features and garage upgrades preserving 8 categories and Save v3+",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -945,6 +1171,9 @@
     {
       "stable_id": "INTERIOR-18A",
       "pack_part": "18",
+      "required_pack_module": "docs/prompt-pack/18-INTERIORS-AND-INTERACTABLES.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4+ (LOCKED)",
       "title": "Build usable world interiors and interactable district locations with streaming/collision/save safety",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -974,6 +1203,9 @@
     {
       "stable_id": "MAP-19A",
       "pack_part": "19",
+      "required_pack_module": "docs/prompt-pack/19-MAPS-AND-NAVIGATION.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.2 / 3.2 / 3.3.4-R10",
       "title": "Finish GPS, minimap discovery markers, live congestion rerouting, and P334R10 verification",
       "priority_band": "P2_WORLD_AND_SIMULATION",
@@ -1006,6 +1238,9 @@
     {
       "stable_id": "MISSION-20A",
       "pack_part": "20",
+      "required_pack_module": "docs/prompt-pack/20-MISSIONS-AND-PROGRESSION.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4+ (LOCKED)",
       "title": "Implement approved offline gameplay loop (MissionManager and DialogueGraphProvider integration)",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1036,6 +1271,9 @@
     {
       "stable_id": "ECON-21A",
       "pack_part": "21",
+      "required_pack_module": "docs/prompt-pack/21-INVENTORY-AND-ECONOMY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4+ (LOCKED)",
       "title": "Implement persistent offline inventory and currency (InventoryManager / EconomyManager) with save migration",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1065,6 +1303,9 @@
     {
       "stable_id": "LIFE-22A",
       "pack_part": "22",
+      "required_pack_module": "docs/prompt-pack/22-PLAYER-LIFE-AND-ACTIVITIES.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4+ (LOCKED)",
       "title": "Extend optional original open-world player activities integrated with districts, NPCs, and vehicles",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1092,6 +1333,9 @@
     {
       "stable_id": "EVENTS-23A",
       "pack_part": "23",
+      "required_pack_module": "docs/prompt-pack/23-WORLD-EVENTS-AND-SERVICES.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4+ (LOCKED)",
       "title": "Add approved offline reactive world events and city emergency/service systems",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1119,6 +1363,9 @@
     {
       "stable_id": "UI-24A",
       "pack_part": "24",
+      "required_pack_module": "docs/prompt-pack/24-HUD-SETTINGS-ACCESSIBILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 2.4 / 3.3.4-R10 / 3.3.5-A",
       "title": "Finish responsive HUD, Settings accessibility, 48 dp touch targets, and adaptive multi-window layouts",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1148,6 +1395,9 @@
     {
       "stable_id": "PRIVACY-25A",
       "pack_part": "25",
+      "required_pack_module": "docs/prompt-pack/25-AUDIO-AND-OFFLINE-PRIVACY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.4-R6 / 3.3.5-A / 3.3.5-B",
       "title": "Harden offline audio mix and microphone/speech-provider privacy controls",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1180,6 +1430,9 @@
     {
       "stable_id": "PERF-26A",
       "pack_part": "26",
+      "required_pack_module": "docs/prompt-pack/26-PERFORMANCE-AND-STABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 3.3.4-R7",
       "title": "Optimize and profile on physical Realme 12X 5G (30/45/60 FPS pacing, memory, thermal soak)",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1211,6 +1464,9 @@
     {
       "stable_id": "RESILIENCE-27A",
       "pack_part": "27",
+      "required_pack_module": "docs/prompt-pack/27-DATA-RESILIENCE-AND-QA.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 1–3.3.6",
       "title": "Harden all 5 persistence schemas against corruption/migration faults and verify crash-loop recovery",
       "priority_band": "P3_GAMEPLAY_AND_HARDENING",
@@ -1243,6 +1499,9 @@
     {
       "stable_id": "REPO-28-01",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-O3",
       "title": "[Repo 1/11] Expand offline MeshOptimizer (gltfpack v1.3, MIT) to remaining 7 vehicle GLBs and static props",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1274,6 +1533,9 @@
     {
       "stable_id": "REPO-28-02",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-M1",
       "title": "[Repo 2/11] Adopt Material Maker (MIT) offline .ptex PBR texture authoring pipeline",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1303,6 +1565,9 @@
     {
       "stable_id": "REPO-28-03",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-CP1",
       "title": "[Repo 3/11] Coordinate Godot Engine 4 (MIT) Linux/Windows desktop parity track (never embedded in Android)",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1331,6 +1596,9 @@
     {
       "stable_id": "REPO-28-04",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-P1",
       "title": "[Repo 4/11] Jolt Physics (MIT) desktop Godot Jolt parity first, then optional profile-gated Android NDK eval",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1358,6 +1626,9 @@
     {
       "stable_id": "REPO-28-05",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-N1",
       "title": "[Repo 5/11] Recast Navigation (Zlib) offline static navmesh baker and compact shared loader",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1387,6 +1658,9 @@
     {
       "stable_id": "REPO-28-06",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-T1",
       "title": "[Repo 6/11] FastNoise2 (MIT) offline deterministic terrain/biome node-graph and heightmap export",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1416,6 +1690,9 @@
     {
       "stable_id": "REPO-28-07",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-T2",
       "title": "[Repo 7/11] Terrain3D (MIT) desktop Godot 4 GDExtension paired with shared 16-bit heightmap/splatmap contract",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1444,6 +1721,9 @@
     {
       "stable_id": "REPO-28-08",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-FX1",
       "title": "[Repo 8/11] Effekseer (MIT) offline flipbook/particle specs + desktop GDExtension / optional Android JNI",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1473,6 +1753,9 @@
     {
       "stable_id": "REPO-28-09",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-A1",
       "title": "[Repo 9/11] Ozz-Animation (MIT) profile-gated Android CPU skinning evaluation only",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1499,6 +1782,9 @@
     {
       "stable_id": "REPO-28-10",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-R1",
       "title": "[Repo 10/11] The-Forge (Apache-2.0) non-conflicting shader/PBR architectural reference audit only",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1525,6 +1811,9 @@
     {
       "stable_id": "REPO-28-11",
       "pack_part": "28",
+      "required_pack_module": "docs/prompt-pack/28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "Phase 4-TECH-V1",
       "title": "[Repo 11/11] UnityVoxelTools incompatible direct C# check and optional clean voxel equivalent scope eval",
       "priority_band": "P4_SEQUENTIAL_11_REPO_TRACK",
@@ -1546,18 +1835,21 @@
       "evidence_location": "REPOSITORY_INTEGRATION_TRACKER.md (#9 / Plan Order 11)",
       "dot_verdict": "PENDING",
       "owner_acceptance": "PENDING",
-      "next_eligible_id": "INTAKE-29"
+      "next_eligible_id": "RELEASE-30"
     },
     {
       "stable_id": "INTAKE-29",
       "pack_part": "29",
+      "required_pack_module": "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md",
+      "selection_mode": "ON_DEMAND_REQUIRES_OWNER_REQUEST",
+      "explicit_owner_request_present": false,
       "original_phase_id": "GOVERNANCE-29",
-      "title": "Future feature intake governance workflow (on-demand after GATE-04 once 29-FUTURE-FEATURE-INTAKE.md is uploaded)",
+      "title": "Future feature intake governance workflow (on-demand only; requires uploaded 29-FUTURE-FEATURE-INTAKE.md + explicit owner request)",
       "priority_band": "P5_INTAKE_AND_RELEASE",
       "dependencies": [
         "GATE-04"
       ],
-      "approved_scope": "Standing workflow allowing Roshan to add unlimited future features without disturbing accepted history or active gates once 29-FUTURE-FEATURE-INTAKE.md is uploaded; may be marked NOT_APPLICABLE with owner approval if unused before release candidate.",
+      "approved_scope": "Standing on-demand workflow allowing Roshan to add unlimited future features without disturbing accepted history or active gates ONLY when 29-FUTURE-FEATURE-INTAKE.md is uploaded AND an explicit owner feature-intake request is present; never auto-selected.",
       "allowed_paths": [
         "docs/prompt-pack/29-FUTURE-FEATURE-INTAKE.md",
         "INFINITY_MASTER_PLAN.md",
@@ -1565,7 +1857,8 @@
         "INFINITY_HANDOFF.md"
       ],
       "measurable_acceptance_tests": [
-        "Any newly added feature proposal preserves all accepted history[], keeps DAG acyclic with zero duplicate IDs, and requires explicit owner approval before scheduling."
+        "Never auto-selected when explicit_owner_request_present==false or 29-FUTURE-FEATURE-INTAKE.md is absent.",
+        "Any explicitly requested feature proposal preserves all accepted history[], keeps DAG acyclic with zero duplicate IDs, and requires explicit owner approval before scheduling."
       ],
       "status": "NOT_STARTED",
       "candidate_revision": null,
@@ -1573,11 +1866,14 @@
       "evidence_location": "docs/prompt-pack/CONTROL-COMMANDS.md#Add-future-feature",
       "dot_verdict": "PENDING",
       "owner_acceptance": "PENDING",
-      "next_eligible_id": "RELEASE-30"
+      "next_eligible_id": null
     },
     {
       "stable_id": "RELEASE-30",
       "pack_part": "30",
+      "required_pack_module": "docs/prompt-pack/30-RELEASE-CANDIDATE.md",
+      "selection_mode": "STANDARD",
+      "explicit_owner_request_present": false,
       "original_phase_id": "RELEASE-CANDIDATE",
       "title": "Final production readiness, complete physical Realme 12X 5G sign-off, and APK/AAB verification",
       "priority_band": "P5_INTAKE_AND_RELEASE",

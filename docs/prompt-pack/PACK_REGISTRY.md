@@ -14,8 +14,8 @@
 | `docs/prompt-pack/00-START-HERE.md` | `INSTALLED (EXECUTED — DOC SETUP ONLY)` | Master installation instructions |
 | `docs/prompt-pack/01-FILE-AND-CAPABILITY-AUDIT.md` | `OWNER_ACCEPTED (AUDIT-01-R2)` | Independent Dot verdict **`PASS — AUDIT-01-R2`** (doc-only) + explicit owner `Continue` recorded. Verified artifacts preserved untouched: `INFINITY_FILE_INVENTORY.md` (`982ff486...`), `INFINITY_CAPABILITIES.md` (`cf1e71b1...`), 243-file `LC_ALL=C` digest (`02077358...`). |
 | `docs/prompt-pack/02-BASELINE-STATE.md` | `OWNER_ACCEPTED (BASELINE-02-R2)` | Recorded accepted via explicit owner `"pass and continue"` in chat (verbatim Dot report text not pasted). Verified artifact preserved untouched: `INFINITY_BASELINE.md` (`c4fd7873...`), 243-file `LC_ALL=C` digest (`02077358...`). |
-| `docs/prompt-pack/03-PERSISTENT-ROADMAP.md` | `CANDIDATE_READY (ROADMAP-03 — AWAITING DOT VERIFICATION)` | Created resumable `INFINITY_MASTER_PLAN.md` (`93686401...`) and `INFINITY_PROGRESS.json` (`6d2eb06f...`) merging canonical docs untouched, 50 atomic micro-tasks across Priority 0–5 (regressions/defects `05`–`10` strictly before feature expansion `11`–`27` and sequential 11-repository track `28`), 0 duplicates/orphans, acyclic DAG, deterministic active `ROADMAP-03` -> next eligible `GATE-04`, and fresh-session resume protocol. Zero runtime/build/asset changes (`LC_ALL=C` digest `02077358...`). |
-| `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md` | `INSTALLED (ON HOLD — BLOCKED ON ROADMAP-03 DOT PASS + CONTINUE)` | Strictly on hold until `ROADMAP-03` receives independent Dot `PASS` and explicit owner `Continue`. |
+| `docs/prompt-pack/03-PERSISTENT-ROADMAP.md` | `CANDIDATE_READY (ROADMAP-03-R2 — AWAITING DOT RE-VERIFICATION)` | Prior R1 (`93686401...` / `6d2eb06f...`) received `DOT_FAIL` (selector omitted `BLOCKED` and skipped to unuploaded/unrequested `INTAKE-29`). Repaired `INFINITY_MASTER_PLAN.md` (`64e1e8a0...`) and `INFINITY_PROGRESS.json` (`8c034ed9...`) for `ROADMAP-03-R2`: (1) added `BLOCKED` to `active_statuses_blocking_new_work` so blocked work halts progression; (2) added `required_pack_module`, `selection_mode`, and `explicit_owner_request_present` across all 50 tasks enforcing module availability & explicit owner-request gating for on-demand `INTAKE-29`; (3) added 6 labeled simulated selector regressions (`REG-SIM-01`..`06`, AI Studio-reported 6/6 PASS). Zero runtime/build/asset changes (`LC_ALL=C` digest `02077358...`). |
+| `docs/prompt-pack/04-DOT-GATE-AND-RECOVERY.md` | `INSTALLED (ON HOLD — BLOCKED ON ROADMAP-03-R2 DOT PASS + CONTINUE)` | Strictly on hold until `ROADMAP-03-R2` receives independent Dot `PASS` and explicit owner `Continue`. |
 
 ## Missing Pack Files Not Yet Uploaded (26)
 - `05-BUILD-AND-SAVE-BASELINE.md` through `28-REPOSITORY-INTEGRATIONS-AND-PORTABILITY.md`
@@ -23,6 +23,6 @@
 - `30-RELEASE-CANDIDATE.md`
 
 ## Next Required Action
-1. **Export the refreshed `ROADMAP-03` ZIP snapshot to Dot** (without signing keys/credentials/build caches) and send the verification prompt in `INFINITY_HANDOFF.md`.
-2. **Review the proposed Priority 1 -> Priority 5 roadmap ordering in `INFINITY_MASTER_PLAN.md`** (regressions & 4 reported Android defects first before any feature expansion), paste Dot's independent report here, and send `Continue` once Dot returns `PASS` on `ROADMAP-03` to unlock **Part 04 (`04-DOT-GATE-AND-RECOVERY.md`, `GATE-04`) only**.
+1. **Export the refreshed `ROADMAP-03-R2` ZIP snapshot to Dot** (without signing keys/credentials/build caches) and send the re-verification prompt in `INFINITY_HANDOFF.md`.
+2. **Paste Dot's independent report here** and send `Continue` once Dot returns `PASS` on `ROADMAP-03-R2` to record owner acceptance and unlock **Part 04 (`04-DOT-GATE-AND-RECOVERY.md`, `GATE-04`) only**.
 3. **To add a new feature via Part 29 later:** Upload `29-FUTURE-FEATURE-INTAKE.md` (and any remaining modules `05`–`30` when needed) with a concrete feature description.
